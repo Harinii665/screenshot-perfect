@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, endCall, summarizeReception, encodeReceptionHistory, decodeReceptionHistory, nextReceptionCallId, tickCall } from "../lib/receptionist";
+import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, endCall, summarizeReception, encodeReceptionHistory, decodeReceptionHistory, nextReceptionCallId, tickCall, defaultClinicProfile, validClinicProfile, clinicIsOpen, greetingFor, hoursReply } from "../lib/receptionist";
 
 describe("Receptionist routing", () => {
   it("adds one greeting after takeover, never before it", () => {
@@ -126,5 +126,45 @@ describe("Receptionist handover and history", () => {
     expect(decodeReceptionHistory(encodeReceptionHistory(calls))).toHaveLength(50);
     const item = endCall(call(), 1000);
     expect(decodeReceptionHistory(encodeReceptionHistory([item,item]))).toHaveLength(1);
+  });
+});
+
+describe("Clinic-specific receptionist configuration", () => {
+  it("validates a same-day schedule and at least one working day and language", () => {
+    expect(validClinicProfile(defaultClinicProfile)).toBe(true);
+    expect(validClinicProfile({...defaultClinicProfile, opens:"18:00", closes:"08:00"})).toBe(false);
+    expect(validClinicProfile({...defaultClinicProfile, days:[]})).toBe(false);
+    expect(validClinicProfile({...defaultClinicProfile, languages:["Hindi"]})).toBe(false);
+  });
+  it("detects local open hours including the closing-time boundary", () => {
+    expect(clinicIsOpen(defaultClinicProfile, new Date(2026, 11, 14, 9, 0))).toBe(true);
+    expect(clinicIsOpen(defaultClinicProfile, new Date(2026, 11, 14, 17, 0))).toBe(false);
+    expect(clinicIsOpen(defaultClinicProfile, new Date(2026, 11, 13, 10, 0))).toBe(false);
+  });
+  it("uses custom greeting placeholders and configured hours", () => {
+    const profile = {...defaultClinicProfile, name:"Lotus Demo Clinic", opens:"10:30", closes:"18:00", days:[1,3], greetings:{...defaultClinicProfile.greetings, English:"Welcome to {clinic}, your demo reception."}};
+    expect(greetingFor(profile,"English")).toContain("Welcome to Lotus Demo Clinic");
+    expect(hoursReply(profile,"English")).toContain("10:30 am to 6 pm on Monday, Wednesday");
+    expect(hoursReply(profile,"Telugu")).toContain("10:30");
+    const call = startCall("1", {...settings,profile}, "busy", 0);
+    expect(call.messages[0]?.text).toContain("Lotus Demo Clinic");
+    expect(submitReceptionInput(call,"opening hours","English",1000).messages.at(-1)?.text).toContain("10:30 am");
+  });
+  it("defaults to the configured language and prevents disabled language actions", () => {
+    const profile = {...defaultClinicProfile, defaultLanguage:"Telugu" as const, languages:["Telugu" as const]};
+    const call = tickCall(startCall("1",{...settings, profile},"normal",0),25000);
+    expect(call.language).toBe("Telugu");
+    expect(call.messages[0]?.language).toBe("Telugu");
+    expect(sampleConversation(call,"Hindi")).toBe(call);
+    expect(submitReceptionInput(call,"request staff","English",26000).status).toBe("ai");
+  });
+  it("snapshots clinic configuration for a call already in progress", () => {
+    const profile = {...defaultClinicProfile, name:"First demo clinic", days:[...defaultClinicProfile.days], greetings:{...defaultClinicProfile.greetings}};
+    const call = startCall("1",{...settings, profile},"normal",0);
+    profile.name = "Second demo clinic";
+    profile.days.push(0);
+    profile.greetings.English = "Changed";
+    expect(tickCall(call,25000).messages[0]?.text).toContain("First demo clinic");
+    expect(call.settings.profile.days).not.toContain(0);
   });
 });

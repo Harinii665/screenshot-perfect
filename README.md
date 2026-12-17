@@ -18,6 +18,10 @@ The receptionist simulator supports configurable human-first call routing (5–6
 
 Browser-generated ring and hold sounds, TTS and optional browser speech recognition are available, subject to browser permissions, speech services and voice availability. Spoken fictional requests are submitted automatically to a limited, rule-based demo; typed requests can be submitted manually. There is no live AI model or telephony in this version. Speech recognition may send audio to the browser speech service; never use real patient information.
 
+Clinic administrators can set a fictional name, working days and daytime hours, enabled/default languages and optional custom greetings. These settings apply to new simulated calls in the current browser session.
+
+Fictional appointment booking now shares the existing demo appointment store across Patient, Operations and Clinical views. Spoken or typed booking requests open a confirmation form; no real appointment or external calendar is created. Appointments reset on refresh.
+
 See [receptionist demo guide](docs/receptionist-demo.md) for test scenarios and limitations. The active call, transcript and clinic settings reset on refresh; up to 50 finished fictional call metadata records and fixed enquiry summaries survive in browser storage. No audio or transcript is persisted.
 
 ## Technology

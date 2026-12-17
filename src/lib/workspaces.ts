@@ -70,7 +70,7 @@ export const WORKSPACES: Workspace[] = [
     persona: { name: "Amara Okafor", role: "Patient · PT-20481" },
     nav: [
       item("", "Dashboard", LayoutDashboard, "M2", "Your care at a glance.", true),
-      item("appointments", "Appointments", CalendarDays, "M2", "View, book and manage your appointments."),
+      item("appointments", "Appointments", CalendarDays, "M2", "View, book and manage your appointments.", true),
       item("digital-registration", "Digital Registration", ClipboardList, "M2", "Complete pre-registration forms before you arrive."),
       item("visit-status", "Visit Status", Activity, "M2", "Follow your check-in, queue position and waiting status."),
       item("health-records", "Health Records", FolderHeart, "M3", "A connected index of your records across care providers."),
@@ -115,7 +115,7 @@ export const WORKSPACES: Workspace[] = [
     persona: { name: "Jonas Reiter", role: "Front desk coordinator" },
     nav: [
       item("", "Dashboard", LayoutDashboard, "M2", "Today's patient flow at a glance.", true),
-      item("appointments", "Appointments", CalendarDays, "M2", "Manage today's appointments across departments."),
+      item("appointments", "Appointments", CalendarDays, "M2", "Manage today's appointments across departments.", true),
       item("registration", "Registration", ClipboardList, "M2", "Review and complete patient registrations."),
       item("check-in", "Check-in", UserCheck, "M2", "Check patients in on arrival."),
       item("queue-centre", "Queue Centre", ListOrdered, "M2", "Manage waiting patients and consultation rooms."),

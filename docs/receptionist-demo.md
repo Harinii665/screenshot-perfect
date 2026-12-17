@@ -69,3 +69,33 @@ and settings are not restored or stored. Only 50 finished records are retained; 
 them with Clear finished history. Browser data deletion or blocked localStorage can
 remove or prevent saving. History is local to this browser origin and is not a shared
 database; avoid simultaneous tabs. Use fictional information only.
+
+## Phase 5: clinic-specific configuration
+
+Under Administration → AI Receptionist, edit the fictional clinic name, opening and
+closing times, working days, enabled languages, default greeting language and optional
+custom greetings (use {clinic} as a placeholder). Save demo settings. At least one day
+and language must be selected, and the opening time must be earlier than closing time.
+Start a fresh simulated call and ask about opening hours. The greeting and reply use
+the settings saved at call start. In-progress calls keep their original configuration.
+The optional "Use configured schedule" call scenario compares the schedule with the
+browser computer's local clock to choose normal/closed mode; busy and other manual
+scenarios remain available. No overnight shifts, time zones, holidays or real clinic
+availability integrations are supplied. Configurations reset on refresh.
+
+## Phase 6: guided appointment booking
+
+During AI-connected calls, say "I want to book an appointment" (or choose the displayed
+Telugu or Hindi example), or type the phrase. The receptionist opens a fictional booking
+form. Choose a demo practitioner, date and available 30-minute slot. For staff, choose
+the fictional patient; the patient workspace uses Amara Okafor. Confirm explicitly to
+create a Scheduled record and read/display a booking acknowledgement. The new record
+is visible from Patient/Operations Appointments and shared dashboard readers in the same
+tab. Staff can confirm scheduled appointments; cancellation frees the slot. Conflicts
+are checked against existing appointments for both practitioner and patient.
+
+The date window uses the project's fixed synthetic date, not real availability; no
+diagnostics scheduling, patient identification, real calendar or phone integration is
+implemented. Booking state is in memory and resets on refresh, unlike terminal call
+metadata. Real systems need authenticated bookings, server-side concurrency checks
+and an actual verified clinic scheduling integration. Use fictional data only.

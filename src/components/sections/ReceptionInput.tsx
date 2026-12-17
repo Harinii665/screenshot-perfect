@@ -21,12 +21,12 @@ type RecognitionWindow = Window & {
 };
 const locales: Record<Language, string> = { English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN" };
 const examples: Record<Language, string[]> = {
-  English: ["What are the clinic opening hours?", "I want to speak to a human", "Please call me back"],
-  Telugu: ["క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది?", "సిబ్బందితో మాట్లాడాలి", "నాకు తిరిగి కాల్ చేయండి"],
-  Hindi: ["क्लिनिक कब खुलता है?", "मुझे स्टाफ से बात करनी है", "मुझे वापस कॉल करें"],
+  English: ["What are the clinic opening hours?", "I want to speak to a human", "Please call me back", "I want to book an appointment"],
+  Telugu: ["క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది?", "సిబ్బందితో మాట్లాడాలి", "నాకు తిరిగి కాల్ చేయండి", "నాకు అపాయింట్‌మెంట్ కావాలి"],
+  Hindi: ["क्लिनिक कब खुलता है?", "मुझे स्टाफ से बात करनी है", "मुझे वापस कॉल करें", "मुझे अपॉइंटमेंट बुक करना है"],
 };
 
-export function ReceptionInput({ callId, initialLanguage }: { callId: string; initialLanguage: Language }) {
+export function ReceptionInput({ callId, initialLanguage, allowedLanguages }: { callId: string; initialLanguage: Language; allowedLanguages: Language[] }) {
   const { update, audio } = useReception();
   const [language, setLanguage] = useState(initialLanguage);
   const [draft, setDraft] = useState("");
@@ -120,7 +120,7 @@ export function ReceptionInput({ callId, initialLanguage }: { callId: string; in
     <label className="block space-y-1 text-sm font-medium">
       Input language
       <select value={language} disabled={listening} onChange={event => setLanguage(event.target.value as Language)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-        {Object.keys(locales).map(lang => <option key={lang}>{lang}</option>)}
+        {allowedLanguages.map(lang => <option key={lang}>{lang}</option>)}
       </select>
     </label>
     <div className="flex flex-wrap gap-2">
@@ -144,7 +144,7 @@ export function ReceptionInput({ callId, initialLanguage }: { callId: string; in
       {examples[language].map(phrase => <Button key={phrase} variant="outline" size="sm" className="h-auto whitespace-normal text-left" disabled={listening} onClick={() => setDraft(phrase)}>{phrase}</Button>)}
     </div>
     <div className="flex flex-wrap gap-2 border-t pt-2">
-      {(Object.keys(locales) as Language[]).map(lang => <Button key={lang} size="sm" variant="ghost" disabled={listening} onClick={() => {
+      {allowedLanguages.map(lang => <Button key={lang} size="sm" variant="ghost" disabled={listening} onClick={() => {
         setLanguage(lang);
         update(call => call.id === callId ? sampleConversation(call, lang) : call);
       }}>Sample {lang}</Button>)}

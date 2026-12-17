@@ -3,7 +3,6 @@ import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import { AppHeader, DemoBanner } from "@/components/layout/AppHeader";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { DemoStoreProvider } from "@/lib/demo-store";
 import { getWorkspace } from "@/lib/workspaces";
 
 export const Route = createFileRoute("/app/$workspace")({
@@ -21,7 +20,6 @@ function WorkspaceLayout() {
   const workspace = getWorkspace(id);
   if (!workspace) return null;
   return (
-    <DemoStoreProvider>
       <SidebarProvider>
         <AppSidebar workspace={workspace} />
         <SidebarInset className="min-w-0 bg-background">
@@ -32,6 +30,5 @@ function WorkspaceLayout() {
           </main>
         </SidebarInset>
       </SidebarProvider>
-    </DemoStoreProvider>
   );
 }
