@@ -40,14 +40,18 @@ function Landing() {
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6">
         <section className="max-w-3xl py-16 sm:py-24">
-          <p className="text-sm font-medium text-primary">Connecting care. Simplifying journeys.</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-5xl">
-            Connecting healthcare. Simplifying every patient journey.
+          <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-6xl">
+            Sevanya
           </h1>
-          <p className="mt-5 text-lg text-muted-foreground">
-            Sevanya connects patients, healthcare professionals, organisations and operational
-            processes in one digital environment. It works alongside existing healthcare management
-            systems rather than replacing them.
+          <p className="mt-4 text-2xl font-medium tracking-tight text-primary sm:text-3xl">
+            Connecting care. Simplifying journeys.
+          </p>
+          <p className="mt-4 text-lg text-muted-foreground">
+            AI-powered healthcare experience and workflow coordination platform
+          </p>
+          <p className="mt-4 text-base text-muted-foreground">
+            Designed to work alongside existing healthcare systems, bringing patients, healthcare
+            professionals and operational teams together.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button asChild size="lg">
