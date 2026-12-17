@@ -1,0 +1,22 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { z } from "zod";
+
+import { PlannedSection } from "@/components/sections/PlannedSection";
+import { getNavItem, getWorkspace } from "@/lib/workspaces";
+
+export const Route = createFileRoute("/app/$workspace/$section")({
+  validateSearch: z.object({ q: z.string().optional(), status: z.string().optional() }),
+  beforeLoad: ({ params }) => {
+    const workspace = getWorkspace(params.workspace);
+    if (!workspace || !params.section || !getNavItem(workspace, params.section)) throw notFound();
+  },
+  component: SectionPage,
+});
+
+function SectionPage() {
+  const { workspace: id, section } = Route.useParams();
+  const workspace = getWorkspace(id);
+  const nav = workspace ? getNavItem(workspace, section) : undefined;
+  if (!workspace || !nav) return null;
+  return <PlannedSection workspace={workspace} nav={nav} />;
+}

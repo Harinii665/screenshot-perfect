@@ -1,23 +1,125 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { Logo } from "@/components/brand/Logo";
+import { Button } from "@/components/ui/button";
+import { MODULES, WORKSPACES } from "@/lib/workspaces";
+
+const TITLE = "CareFlow — Connecting care. Simplifying journeys.";
+const DESCRIPTION =
+  "An AI-enabled, interoperable healthcare experience and workflow coordination platform that complements existing healthcare systems.";
+
+// No og:image here, so hosting can supply the project's social preview.
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Landing,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Landing() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen bg-background">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Logo />
+          <Button asChild size="sm">
+            <Link to="/app/$workspace" params={{ workspace: "patient" }}>
+              Explore Demo
+            </Link>
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6">
+        <section className="max-w-3xl py-16 sm:py-24">
+          <p className="text-sm font-medium text-primary">Connecting care. Simplifying journeys.</p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-5xl">
+            Connecting healthcare. Simplifying every patient journey.
+          </h1>
+          <p className="mt-5 text-lg text-muted-foreground">
+            CareFlow connects patients, healthcare professionals, organisations and operational
+            processes in one digital environment. It works alongside existing healthcare management
+            systems rather than replacing them.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button asChild size="lg">
+              <Link to="/app/$workspace" params={{ workspace: "patient" }}>
+                Explore Demo <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            The demo uses fictional data only and has no real sign-in.
+          </p>
+        </section>
+
+        <section className="border-t py-14">
+          <h2 className="text-2xl font-semibold tracking-tight">Five workspaces, one platform</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {WORKSPACES.map((ws) => (
+              <Link
+                key={ws.id}
+                to="/app/$workspace"
+                params={{ workspace: ws.id }}
+                className="rounded-lg border bg-card p-5 transition-colors hover:border-primary/40"
+              >
+                <ws.icon className="size-5 text-primary" aria-hidden="true" />
+                <h3 className="mt-3 text-base font-semibold">{ws.name}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{ws.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section className="border-t py-14">
+          <h2 className="text-2xl font-semibold tracking-tight">Seven functional modules</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {MODULES.map((m) => (
+              <div key={m.id} className="rounded-lg border bg-card p-5">
+                <div className="flex items-center gap-2">
+                  <m.icon className="size-4 text-primary" aria-hidden="true" />
+                  <span className="font-mono text-xs text-muted-foreground">{m.id}</span>
+                </div>
+                <h3 className="mt-2 text-base font-semibold">{m.name}</h3>
+                <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
+                  {m.features.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="border-t py-14">
+          <div className="max-w-3xl rounded-lg border bg-card p-6">
+            <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
+            <h2 className="mt-3 text-xl font-semibold tracking-tight">
+              Responsible AI and human oversight
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              AI in CareFlow organises existing information into drafts that are clearly labelled
+              and must be reviewed by a person. It does not diagnose, prescribe, triage or recommend
+              treatment.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t bg-card">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <Logo />
+          <p>Demonstration build · fictional data only</p>
+        </div>
+      </footer>
     </div>
   );
 }

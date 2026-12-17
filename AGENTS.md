@@ -32,7 +32,7 @@ use the editor.
 ## CareFlow architecture
 
 - Routing is TanStack Router (file-based), not React Router: the stack is fixed, so the brief's React Router request is met with it.
-- Workspaces and their navigation are data, in `src/lib/workspaces.ts`; one layout route (`app.$workspace.tsx`) and one section route (`app.$workspace.$section.tsx`) render all of them. Add a screen by adding a component to `src/components/sections/registry.tsx` and setting `ready: true` on its nav item, never by adding a route file per screen. Why: 60+ screens share one shell and must not drift.
+- Workspaces and their navigation are data, in `src/lib/workspaces.ts`; one layout route (`app.$workspace.tsx`) and one section route (`app.$workspace.$section.tsx`) render all of them. Add a screen by rendering its component from the section route and setting `ready: true` on its nav item, never by adding a route file per screen. Why: 60+ screens share one shell and must not drift.
 - All demo data lives in `src/data/mock.ts` with shared IDs (PT-, PR-, APT-), fixed to the demo date; screens read it through helpers or `useDemoStore`, never inline their own records. Why: related screens must stay coherent, and fixed dates avoid hydration mismatches.
 - Reusable UI goes in `src/components/shared`; workspace dashboards in `src/components/dashboards`; section screens in `src/components/sections`.
 - Search text, filters and tabs are URL search params on the section routes.

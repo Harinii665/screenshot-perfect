@@ -10,33 +10,85 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppWorkspaceRouteImport } from './routes/app.$workspace'
+import { Route as AppWorkspaceIndexRouteImport } from './routes/app.$workspace.index'
+import { Route as AppWorkspaceSectionRouteImport } from './routes/app.$workspace.$section'
+import { Route as AppWorkspaceSectionItemIdRouteImport } from './routes/app.$workspace.$section_.$itemId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
+  id: '/app/$workspace',
+  path: '/app/$workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppWorkspaceIndexRoute = AppWorkspaceIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppWorkspaceRoute,
+} as any)
+const AppWorkspaceSectionRoute = AppWorkspaceSectionRouteImport.update({
+  id: '/$section',
+  path: '/$section',
+  getParentRoute: () => AppWorkspaceRoute,
+} as any)
+const AppWorkspaceSectionItemIdRoute =
+  AppWorkspaceSectionItemIdRouteImport.update({
+    id: '/$section_/$itemId',
+    path: '/$section/$itemId',
+    getParentRoute: () => AppWorkspaceRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/app/$workspace': typeof AppWorkspaceRouteWithChildren
+  '/app/$workspace/$section': typeof AppWorkspaceSectionRoute
+  '/app/$workspace/': typeof AppWorkspaceIndexRoute
+  '/app/$workspace/$section/$itemId': typeof AppWorkspaceSectionItemIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/app/$workspace/$section': typeof AppWorkspaceSectionRoute
+  '/app/$workspace': typeof AppWorkspaceIndexRoute
+  '/app/$workspace/$section/$itemId': typeof AppWorkspaceSectionItemIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/app/$workspace': typeof AppWorkspaceRouteWithChildren
+  '/app/$workspace/$section': typeof AppWorkspaceSectionRoute
+  '/app/$workspace/': typeof AppWorkspaceIndexRoute
+  '/app/$workspace/$section_/$itemId': typeof AppWorkspaceSectionItemIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/app/$workspace'
+    | '/app/$workspace/$section'
+    | '/app/$workspace/'
+    | '/app/$workspace/$section/$itemId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/app/$workspace/$section'
+    | '/app/$workspace'
+    | '/app/$workspace/$section/$itemId'
+  id:
+    | '__root__'
+    | '/'
+    | '/app/$workspace'
+    | '/app/$workspace/$section'
+    | '/app/$workspace/'
+    | '/app/$workspace/$section_/$itemId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppWorkspaceRoute: typeof AppWorkspaceRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +100,56 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/$workspace': {
+      id: '/app/$workspace'
+      path: '/app/$workspace'
+      fullPath: '/app/$workspace'
+      preLoaderRoute: typeof AppWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/$workspace/': {
+      id: '/app/$workspace/'
+      path: '/'
+      fullPath: '/app/$workspace/'
+      preLoaderRoute: typeof AppWorkspaceIndexRouteImport
+      parentRoute: typeof AppWorkspaceRoute
+    }
+    '/app/$workspace/$section': {
+      id: '/app/$workspace/$section'
+      path: '/$section'
+      fullPath: '/app/$workspace/$section'
+      preLoaderRoute: typeof AppWorkspaceSectionRouteImport
+      parentRoute: typeof AppWorkspaceRoute
+    }
+    '/app/$workspace/$section_/$itemId': {
+      id: '/app/$workspace/$section_/$itemId'
+      path: '/$section/$itemId'
+      fullPath: '/app/$workspace/$section/$itemId'
+      preLoaderRoute: typeof AppWorkspaceSectionItemIdRouteImport
+      parentRoute: typeof AppWorkspaceRoute
+    }
   }
 }
 
+interface AppWorkspaceRouteChildren {
+  AppWorkspaceSectionRoute: typeof AppWorkspaceSectionRoute
+  AppWorkspaceIndexRoute: typeof AppWorkspaceIndexRoute
+  AppWorkspaceSectionItemIdRoute: typeof AppWorkspaceSectionItemIdRoute
+}
+
+const AppWorkspaceRouteChildren: AppWorkspaceRouteChildren = {
+  AppWorkspaceSectionRoute: AppWorkspaceSectionRoute,
+  AppWorkspaceIndexRoute: AppWorkspaceIndexRoute,
+  AppWorkspaceSectionItemIdRoute: AppWorkspaceSectionItemIdRoute,
+}
+
+const AppWorkspaceRouteWithChildren = AppWorkspaceRoute._addFileChildren(
+  AppWorkspaceRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppWorkspaceRoute: AppWorkspaceRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
