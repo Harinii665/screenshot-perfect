@@ -11,7 +11,7 @@ export const Route = createFileRoute("/app/$workspace")({
     if (!getWorkspace(params.workspace)) throw notFound();
   },
   head: () => ({
-    meta: [{ title: "CareFlow demo workspaces" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "Sevanya demo workspaces" }, { name: "robots", content: "noindex" }],
   }),
   component: WorkspaceLayout,
 });

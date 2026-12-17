@@ -29,7 +29,7 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 
-## CareFlow architecture
+## Sevanya architecture
 
 - Routing is TanStack Router (file-based), not React Router: the stack is fixed, so the brief's React Router request is met with it.
 - Workspaces and their navigation are data, in `src/lib/workspaces.ts`; one layout route (`app.$workspace.tsx`) and one section route (`app.$workspace.$section.tsx`) render all of them. Add a screen by rendering its component from the section route and setting `ready: true` on its nav item, never by adding a route file per screen. Why: 60+ screens share one shell and must not drift.

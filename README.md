@@ -1,24 +1,47 @@
-# Screenshot Perfect
+# Sevanya
 
-Implement exactly the screenshot and nothing else
+**Connecting care. Simplifying journeys.**
 
-This project was built with [Lovable](https://lovable.dev).
+Sevanya is a health-tech product prototype for connecting patient experiences, administrative communication and healthcare workflows. It is designed to complement existing hospital and clinical systems rather than replace them.
 
-## Build with Lovable
+> Development demo: use fictional data only. This prototype currently has no real authentication, clinical decision support, live telephone integration or persistent healthcare database. Sevanya is a provisional product name pending formal trademark clearance.
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/bf6a0610-4973-4174-a2b9-57b3d7492987).
+## Product scope
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Seven planned modules cover patient communication, access and appointments, healthcare information, care coordination, clinical workflow assistance, operational analytics and interoperability.
 
-## Development
+The application includes five demo workspaces: Patient, Clinical, Operations, Management and Administration. Many sections are explicitly marked as planned.
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Receptionist prototype
+
+The receptionist simulator supports configurable human-first call routing (5–60 seconds), AI-first and human-only modes, overflow and after-hours scenarios, simulated staff handover and callback requests, multilingual scripted conversations and session call analytics.
+
+The optional audio update adds browser-generated ring and hold sounds and scripted TTS responses, subject to available browser voices. There is no real AI model, microphone capture or telephony in this version.
+
+See [receptionist demo guide](docs/receptionist-demo.md) for test scenarios and limitations. The simulator resets on refresh.
+
+## Technology
+
+React, TypeScript, TanStack Start / Router, Vite, Tailwind CSS, shadcn/ui and Vitest. Supabase, authenticated workflows and real voice AI are planned.
+
+## Local development
+
+Install Node.js, Git and Bun, then from the cloned repository:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+bun install
+bun run dev
 ```
+
+To validate changes:
+
+```sh
+bun run test
+bun run build
+```
+
+The project was initially generated with Lovable and is under iterative local development. Preserve Git history and review changes before pushing to the connected branch.
+
+## Safety and privacy
+
+Demonstration only. Do not use real patient information, medical records or credentials. The planned voice assistant is for administrative enquiries and coordination, not diagnosis or treatment advice.

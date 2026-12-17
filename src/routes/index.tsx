@@ -5,7 +5,7 @@ import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { MODULES, WORKSPACES } from "@/lib/workspaces";
 
-const TITLE = "CareFlow — Connecting care. Simplifying journeys.";
+const TITLE = "Sevanya — Connecting care. Simplifying journeys.";
 const DESCRIPTION =
   "An AI-enabled, interoperable healthcare experience and workflow coordination platform that complements existing healthcare systems.";
 
@@ -45,7 +45,7 @@ function Landing() {
             Connecting healthcare. Simplifying every patient journey.
           </h1>
           <p className="mt-5 text-lg text-muted-foreground">
-            CareFlow connects patients, healthcare professionals, organisations and operational
+            Sevanya connects patients, healthcare professionals, organisations and operational
             processes in one digital environment. It works alongside existing healthcare management
             systems rather than replacing them.
           </p>
@@ -106,7 +106,7 @@ function Landing() {
               Responsible AI and human oversight
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              AI in CareFlow organises existing information into drafts that are clearly labelled
+              AI in Sevanya organises existing information into drafts that are clearly labelled
               and must be reviewed by a person. It does not diagnose, prescribe, triage or recommend
               treatment.
             </p>

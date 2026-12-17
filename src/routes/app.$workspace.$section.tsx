@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { ReceptionSettingsScreen, ReceptionCallScreen, ReceptionAnalyticsScreen } from "@/components/sections/Receptionist";
 import { PlannedSection } from "@/components/sections/PlannedSection";
 import { getNavItem, getWorkspace } from "@/lib/workspaces";
 
@@ -18,5 +19,9 @@ function SectionPage() {
   const workspace = getWorkspace(id);
   const nav = workspace ? getNavItem(workspace, section) : undefined;
   if (!workspace || !nav) return null;
+  if (id === "admin" && section === "receptionist-settings") return <ReceptionSettingsScreen />;
+  if (id === "management" && section === "call-analytics") return <ReceptionAnalyticsScreen />;
+  if (id === "patient" && section === "voice-receptionist") return <ReceptionCallScreen staff={false} />;
+  if (id === "operations" && section === "call-centre") return <ReceptionCallScreen staff />;
   return <PlannedSection workspace={workspace} nav={nav} />;
 }

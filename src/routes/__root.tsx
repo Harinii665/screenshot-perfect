@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { ReceptionProvider } from "@/lib/receptionist-store";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -82,11 +83,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "CareFlow — Connecting care. Simplifying journeys." },
-      { name: "description", content: "CareFlow is an AI-enabled, interoperable healthcare experience and workflow coordination platform." },
-      { name: "author", content: "CareFlow" },
-      { property: "og:title", content: "CareFlow — Connecting care. Simplifying journeys." },
-      { property: "og:description", content: "CareFlow is an AI-enabled, interoperable healthcare experience and workflow coordination platform." },
+      { title: "Sevanya — Connecting care. Simplifying journeys." },
+      { name: "description", content: "Sevanya is an AI-enabled, interoperable healthcare experience and workflow coordination platform." },
+      { name: "author", content: "Sevanya" },
+      { property: "og:title", content: "Sevanya — Connecting care. Simplifying journeys." },
+      { property: "og:description", content: "Sevanya is an AI-enabled, interoperable healthcare experience and workflow coordination platform." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -130,7 +131,9 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <ReceptionProvider>
+        <Outlet />
+      </ReceptionProvider>
       <Toaster position="bottom-right" />
     </QueryClientProvider>
   );

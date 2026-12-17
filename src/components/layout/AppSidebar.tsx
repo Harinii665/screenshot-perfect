@@ -20,12 +20,12 @@ export function AppSidebar({ workspace }: { workspace: Workspace }) {
       <SidebarHeader className="border-b">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="CareFlow home">
+            <SidebarMenuButton size="lg" asChild tooltip="Sevanya home">
               <Link to="/">
                 <LogoMark />
                 <span className="grid min-w-0 leading-tight">
                   <span className="truncate text-sm font-semibold">
-                    Care<span className="text-primary">Flow</span>
+                    Seva<span className="text-primary">nya</span>
                   </span>
                   <span className="truncate text-xs text-muted-foreground">{workspace.name}</span>
                 </span>

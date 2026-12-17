@@ -1,5 +1,5 @@
 /**
- * CareFlow demo data. Everything here is fictional and synthetic.
+ * Sevanya demo data. Everything here is fictional and synthetic.
  * IDs are shared across collections so related screens stay coherent.
  */
 

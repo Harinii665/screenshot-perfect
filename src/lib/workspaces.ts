@@ -2,7 +2,7 @@ import {
   Activity, Bell, BellRing, BookOpen, Bot, Building2, CalendarCheck, CalendarCog, CalendarDays,
   ChartColumn, ChartLine, ClipboardCheck, ClipboardList, FileChartColumn, FileText, FlaskConical,
   FolderHeart, Gauge, HeartPulse, History, LayoutDashboard, ListOrdered, ListTodo, Megaphone,
-  MessageSquare, MessagesSquare, Microscope, Network, NotebookPen, Pill, Plug, ScrollText,
+  MessageSquare, MessagesSquare, Microscope, Network, NotebookPen, PhoneCall, Pill, Plug, ScrollText,
   Settings, Share2, ShieldCheck, Sparkles, Stethoscope, TriangleAlert, UserCheck, UserCog,
   UserRound, Users, Waypoints, Workflow, type LucideIcon,
 } from "lucide-react";
@@ -17,7 +17,7 @@ export interface ProductModule {
 }
 
 export const MODULES: ProductModule[] = [
-  { id: "M1", name: "Patient Communication and Engagement", icon: MessagesSquare, features: ["Patient enquiry management", "Intelligent administrative FAQ assistance", "Automated notifications and reminders", "Secure patient communication"] },
+  { id: "M1", name: "Patient Communication and Engagement", icon: MessagesSquare, features: ["Patient enquiry management", "Intelligent administrative FAQ assistance", "Automated notifications and reminders", "Secure patient communication", "Multilingual AI receptionist and hybrid call routing"] },
   { id: "M2", name: "Patient Access and Appointments", icon: CalendarCheck, features: ["Appointment scheduling and management", "Digital pre-registration", "Patient check-in", "Queue and waiting status management"] },
   { id: "M3", name: "Healthcare Information Management", icon: FolderHeart, features: ["Connected patient record index", "Healthcare document upload and organisation", "Authorised prescription and document sharing", "Delegated caregiver access"] },
   { id: "M4", name: "Care Coordination and Continuity", icon: Waypoints, features: ["Follow-up coordination", "Referral management and tracking", "Diagnostic activity and review tracking", "Authorised diagnostic result notifications"] },
@@ -80,6 +80,7 @@ export const WORKSPACES: Workspace[] = [
       item("follow-ups", "Follow-ups", CalendarCheck, "M4", "Track follow-up activities after your visits."),
       item("referrals", "Referrals", Share2, "M4", "Track referrals to other departments and providers."),
       item("messages", "Messages", MessageSquare, "M1", "Secure messages with your care team."),
+      item("voice-receptionist", "Voice Receptionist", PhoneCall, "M1", "Try a simulated multilingual receptionist call.", true),
       item("ai-assistant", "AI Assistant", Sparkles, "M1", "Administrative help with questions such as opening hours and preparation. It will not give medical advice."),
       item("notifications", "Notifications", Bell, "M1", "Reminders and updates about your care."),
       item("profile-settings", "Profile and Settings", Settings, "M3", "Manage contact details, preferences and caregiver access."),
@@ -118,6 +119,7 @@ export const WORKSPACES: Workspace[] = [
       item("registration", "Registration", ClipboardList, "M2", "Review and complete patient registrations."),
       item("check-in", "Check-in", UserCheck, "M2", "Check patients in on arrival."),
       item("queue-centre", "Queue Centre", ListOrdered, "M2", "Manage waiting patients and consultation rooms."),
+      item("call-centre", "Call Centre", PhoneCall, "M1", "Simulate inbound calls and staff handover.", true),
       item("enquiries", "Enquiries", MessagesSquare, "M1", "Respond to patient enquiries from every channel."),
       item("communication", "Communication", Megaphone, "M1", "Send reminders and operational messages."),
       item("follow-ups", "Follow-ups", CalendarCheck, "M4", "Coordinate follow-up bookings."),
@@ -137,6 +139,7 @@ export const WORKSPACES: Workspace[] = [
       item("", "Dashboard", LayoutDashboard, "M6", "Illustrative operational analytics.", true),
       item("appointment-analytics", "Appointment Analytics", ChartColumn, "M6", "Booking, attendance and cancellation trends."),
       item("patient-flow-analytics", "Patient Flow Analytics", Activity, "M6", "Arrival, waiting and throughput patterns."),
+      item("call-analytics", "Call Analytics", PhoneCall, "M6", "Review simulated call outcomes.", true),
       item("communication-analytics", "Communication Analytics", MessageSquare, "M6", "Enquiry volumes and response times."),
       item("care-coordination", "Care Coordination", Waypoints, "M4", "Follow-up, referral and diagnostic coordination overview."),
       item("workflow-exceptions", "Workflow Exceptions", TriangleAlert, "M6", "Exceptions across departments."),
@@ -159,6 +162,7 @@ export const WORKSPACES: Workspace[] = [
       item("practitioners", "Practitioners", Stethoscope, "M2", "Manage practitioner profiles."),
       item("scheduling-policies", "Scheduling Policies", CalendarCog, "M2", "Configure booking rules and slot templates."),
       item("workflow-templates", "Workflow Templates", Workflow, "M4", "Configure follow-up and referral workflows."),
+      item("receptionist-settings", "AI Receptionist", PhoneCall, "M1", "Configure call routing and language switching.", true),
       item("knowledge-base", "Knowledge Base", BookOpen, "M1", "Maintain the administrative FAQ content used by assistants."),
       item("notification-templates", "Notification Templates", BellRing, "M1", "Maintain reminder and notification templates."),
       item("integrations", "Integrations", Plug, "M7", "Planned and simulated connections to external systems."),

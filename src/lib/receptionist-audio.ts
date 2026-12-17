@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { DemoCall, Language } from "./receptionist";
+
+const locales: Record<Language, string> = {
+  English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN",
+};
+
+export interface ReceptionAudio {
+  enabled: boolean;
+  notice: string;
+  setEnabled: (enabled: boolean) => void;
+  unlock: () => void;
+  replay: () => void;
+}
+
+/** Original low-volume tones and browser TTS. No recorded audio, microphone or external AI. */
+export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio {
+  const [enabled, setEnabledState] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [ready, setReady] = useState(false);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const speechGeneration = useRef(0);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const stopSpeech = useCallback(() => {
+    speechGeneration.current += 1;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    utteranceRef.current = null;
+  }, []);
+  const unlock = useCallback(() => {
+    if (!enabled) return;
+    try {
+      if (!ctxRef.current) ctxRef.current = new AudioContext();
+      const ctx = ctxRef.current;
+      void ctx.resume().then(() => {
+        setReady(ctx.state === "running");
+        if (ctx.state !== "running") setNotice("Audio is blocked. Try enabling sound again.");
+      }).catch(() => setNotice("Audio is blocked. Try enabling sound again."));
+    } catch {
+      setNotice("Ringtone audio is unavailable in this browser. Text still works.");
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  }, [enabled]);
+  const setEnabled = (next: boolean) => {
+    setEnabledState(next);
+    setNotice("");
+    if (!next) {
+      stopSpeech();
+      setReady(false);
+      if (ctxRef.current) void ctxRef.current.suspend().catch(() => undefined);
+    } else {
+      // Resume in the actual click handler, not later in an effect.
+      try {
+        if (!ctxRef.current) ctxRef.current = new AudioContext();
+        const ctx = ctxRef.current;
+        void ctx.resume().then(() => setReady(ctx.state === "running")).catch(() => setNotice("Unable to enable audio."));
+      } catch { setNotice("Ringtone audio is unavailable in this browser."); }
+    }
+  };
+
+  const status = active?.status;
+  const callId = active?.id;
+  useEffect(() => {
+    const ctx = ctxRef.current;
+    if (!enabled || !ready || !ctx || (status !== "ringing" && status !== "transfer")) return;
+    const nodes = new Set<OscillatorNode>();
+    const tone = (start: number, frequency: number, duration: number) => {
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.065, start + 0.025);
+      gain.gain.setValueAtTime(0.065, start + duration - 0.04);
+      gain.gain.linearRampToValueAtTime(0, start + duration);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      nodes.add(oscillator);
+      oscillator.onended = () => { nodes.delete(oscillator); oscillator.disconnect(); gain.disconnect(); };
+      oscillator.start(start);
+      oscillator.stop(start + duration);
+    };
+    const play = () => {
+      if (ctx.state !== "running") return;
+      const time = ctx.currentTime + 0.02;
+      if (status === "ringing") {
+        tone(time, 440, 0.35);
+        tone(time + 0.45, 440, 0.35);
+      } else {
+        // A gentle two-note hold signal, not a recorded song.
+        tone(time, 523.25, 0.25);
+        tone(time + 0.32, 659.25, 0.25);
+      }
+    };
+    play();
+    const timer = window.setInterval(play, status === "ringing" ? 2500 : 4000);
+    return () => {
+      window.clearInterval(timer);
+      nodes.forEach(node => { try { node.stop(); } catch { /* already ended */ } });
+    };
+  }, [enabled, ready, status, callId]);
+
+  const speak = useCallback((message: DemoCall["messages"][number]) => {
+    stopSpeech();
+    setNotice("");
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      setNotice("Speech playback is not supported in this browser.");
+      return;
+    }
+    const locale = locales[message.language];
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find(v => v.lang.toLowerCase() === locale.toLowerCase()) ??
+      voices.find(v => v.lang.toLowerCase().split("-")[0] === locale.split("-")[0]);
+    if (!voice && message.language !== "English") {
+      setNotice(`No ${message.language} voice is available. Install or enable a matching system/browser voice, then replay.`);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(message.text);
+    utterance.lang = locale;
+    if (voice) utterance.voice = voice;
+    utterance.rate = 0.95;
+    utterance.volume = 0.85;
+    const generation = speechGeneration.current;
+    utterance.onerror = () => {
+      if (generation === speechGeneration.current) setNotice(`${message.language} speech could not play. Check sound permissions or replay.`);
+    };
+    utterance.onend = () => {
+      if (generation === speechGeneration.current) utteranceRef.current = null;
+    };
+    utteranceRef.current = utterance;
+    window.speechSynthesis.speak(utterance);
+  }, [stopSpeech]);
+
+  const latestMessage = active?.messages.at(-1);
+  useEffect(() => {
+    if (enabled && status === "ai" && latestMessage?.speaker === "AI") speak(latestMessage);
+    else stopSpeech();
+    return stopSpeech;
+  }, [enabled, status, callId, latestMessage, speak, stopSpeech]);
+
+  useEffect(() => () => {
+    stopSpeech();
+    if (ctxRef.current) void ctxRef.current.close().catch(() => undefined);
+    ctxRef.current = null;
+  }, [stopSpeech]);
+
+  const replay = () => {
+    if (!enabled || status !== "ai" || latestMessage?.speaker !== "AI") return;
+    unlock();
+    speak(latestMessage);
+  };
+  return { enabled, notice, setEnabled, unlock, replay };
+}
