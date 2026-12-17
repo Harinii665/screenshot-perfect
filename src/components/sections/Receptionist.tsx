@@ -8,8 +8,8 @@ import { SectionLink } from "@/components/layout/SectionLink";
 import { useReception } from "@/lib/receptionist-store";
 import { ReceptionInput } from "./ReceptionInput";
 import {
-  answerCall, endCall, requestCallback, requestTransfer, terminal,
-  type CallStatus, type ReceptionSettings, type RoutingMode, type Scenario,
+  answerCall, endCall, requestCallback, requestTransfer, terminal, summarizeReception, topicLabels,
+  type CallStatus, type DemoCall, type ReceptionSettings, type RoutingMode, type Scenario,
 } from "@/lib/receptionist";
 
 const statusLabels: Record<CallStatus, string> = {
@@ -24,7 +24,7 @@ const modes: Record<RoutingMode, string> = {
 function DemoNotice() {
   return <div className="mb-5 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm text-muted-foreground">
     Simulation · fictional calls with rule-based responses and optional browser speech input and playback. No live AI model or telephone service is connected.
-    Changes are shared across workspaces in this tab and reset on refresh.
+    Finished-call metadata and fixed enquiry topics are saved in this browser. Active calls, transcripts and settings reset on refresh. Never use real patient information.
   </div>;
 }
 
@@ -77,7 +77,7 @@ export function ReceptionSettingsScreen() {
 }
 
 export function ReceptionCallScreen({ staff }: { staff: boolean }) {
-  const { active, now, settings, calls, begin, update, audio } = useReception();
+  const { active, now, settings, calls, begin, update, audio, historyReady } = useReception();
   const [scenario, setScenario] = useState<Scenario>("normal");
   const latest = active ?? calls[0];
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -105,7 +105,7 @@ export function ReceptionCallScreen({ staff }: { staff: boolean }) {
           </select>
         </label>
         <p className="text-sm text-muted-foreground">{modes[settings.mode]} · {settings.timeout}s timeout</p>
-        <Button disabled={!!active} onClick={() => begin(scenario)}><PhoneCall />Start simulated call</Button>
+        <Button disabled={!!active || !historyReady} onClick={() => begin(scenario)}><PhoneCall />Start simulated call</Button>
         {latest && <div className="rounded-lg border bg-accent/30 p-4 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-xs text-muted-foreground">{latest.id}</span>
@@ -126,33 +126,63 @@ export function ReceptionCallScreen({ staff }: { staff: boolean }) {
       <SectionCard title="Conversation" description="Speak or type a supported fictional request. Responses are rule-based." contentClassName="space-y-3">
         {active?.status === "ai" && <ReceptionInput key={active.id} callId={active.id} initialLanguage={active.language} />}
         <div ref={transcriptRef} className="max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
-          {!latest?.messages.length && <p className="text-sm text-muted-foreground">No conversation turns yet. Start a call and wait for the AI, then speak or type a demo request.</p>}
+          {!latest?.messages.length && <p className="text-sm text-muted-foreground">{latest?.restoredSummary ? "Saved call summary available; the original transcript was not retained." : "No conversation turns yet. Start a call and wait for the AI, then speak or type a demo request."}</p>}
           {latest?.messages.map((message, i) => <div key={i} className={message.speaker === "AI" ? "rounded-lg border p-3" : "rounded-lg bg-accent p-3"}>
             <p className="mb-1 text-xs font-medium text-muted-foreground">{message.speaker} · {message.language}</p><p className="text-sm">{message.text}</p>
           </div>)}
         </div>
-        {staff && latest?.transferRequested && <div className="rounded-lg border p-3 text-sm"><p className="font-medium">Handover context</p><p className="mt-1 text-muted-foreground">Caller requested a human. Last conversation language: {latest.language}. {latest.messages.filter(message => message.speaker === "Caller").length} enquiry turn(s). See transcript above.</p></div>}
+        {staff && latest && (latest.transferRequested || latest.status === "callback") && <HandoverSummary call={latest} />}
       </SectionCard>
     </div>
-    {staff && <div className="mt-5"><SectionCard title="Session call history" description={`${callbackCount} callback request(s) · fictional data`}>
+    {staff && <div className="mt-5"><SectionCard title="Call history" description={`${callbackCount} callback request(s) · fictional data`}>
       <CallHistory />
     </SectionCard></div>}
   </>;
 }
 
+function HandoverSummary({ call }: { call: DemoCall }) {
+  const summary = summarizeReception(call);
+  const lastEnquiry = call.messages.filter(message => message.speaker === "Caller").at(-1);
+  const nextStep = call.status === "callback" ? "Callback requested — staff must arrange it in the real workflow." :
+    call.status === "transfer" ? "Waiting for staff to accept the simulated transfer." :
+    call.humanHandled ? "Staff connected during this call." :
+    call.status === "ai" ? "Transfer timed out. The assistant has resumed." : "Transfer was not accepted before the call ended.";
+  return <div className="space-y-2 rounded-lg border p-3 text-sm">
+    <p className="font-medium">Handover summary</p>
+    <dl className="grid gap-2 sm:grid-cols-[auto_1fr]">
+      <dt className="text-muted-foreground">Enquiries</dt><dd>{summary.topics.map(topic => topicLabels[topic]).join(", ") || "None recorded"}</dd>
+      <dt className="text-muted-foreground">Caller languages</dt><dd>{summary.languages.join(", ") || "Not recorded"}</dd>
+      <dt className="text-muted-foreground">Last reply language</dt><dd>{call.language}</dd>
+      {lastEnquiry && <><dt className="text-muted-foreground">Last caller request</dt><dd className="break-words">{lastEnquiry.text}</dd></>}
+      <dt className="text-muted-foreground">Next step</dt><dd>{nextStep}</dd>
+    </dl>
+    <p className="text-xs text-muted-foreground">Rule-based summary of a fictional conversation, not a clinical assessment.</p>
+  </div>;
+}
+
 function CallHistory() {
-  const { calls } = useReception();
-  return calls.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-    <thead className="border-b text-xs text-muted-foreground"><tr>{["Call", "Scenario", "Outcome", "Language"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
-    <tbody>{calls.map(call => <tr className="border-b last:border-0" key={call.id}><td className="p-2 font-mono text-xs">{call.id}</td><td className="p-2 capitalize">{call.scenario}</td><td className="p-2">{statusLabels[call.status]}{call.humanHandled ? " · Staff" : call.aiHandled ? " · AI" : ""}</td><td className="p-2">{call.language}</td></tr>)}</tbody>
-  </table></div> : <p className="text-sm text-muted-foreground">No simulated calls yet.</p>;
+  const { calls, historyReady, historyNotice, clearHistory } = useReception();
+  return <div className="space-y-3">
+    {historyNotice && <p role="status" className="text-xs text-muted-foreground">{historyNotice}</p>}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs text-muted-foreground">Up to 50 recent finished calls stored on this browser only. No audio or transcripts are saved.</p>
+      <Button size="sm" variant="outline" disabled={!historyReady || !calls.some(call => terminal(call.status))} onClick={clearHistory}>Clear finished history</Button>
+    </div>
+    {!historyReady ? <p className="text-sm text-muted-foreground">Loading local history…</p> : calls.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+      <thead className="border-b text-xs text-muted-foreground"><tr>{["Call", "Scenario", "Outcome", "Language", "Enquiries"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+      <tbody>{calls.map(call => {
+        const summary = summarizeReception(call);
+        return <tr className="border-b last:border-0" key={call.id}><td className="p-2 font-mono text-xs">{call.id}</td><td className="p-2 capitalize">{call.scenario}</td><td className="p-2">{statusLabels[call.status]}{call.humanHandled ? " · Staff" : call.aiHandled ? " · AI" : ""}</td><td className="p-2">{call.language}</td><td className="p-2">{summary.topics.map(topic => topicLabels[topic]).join(", ") || "—"}<span className="block text-xs text-muted-foreground">{summary.callerTurns} caller turn(s)</span></td></tr>;
+      })}</tbody>
+    </table></div> : <p className="text-sm text-muted-foreground">No simulated calls yet.</p>}
+  </div>;
 }
 
 export function ReceptionAnalyticsScreen() {
   const { calls } = useReception();
   const finished = calls.filter(call => terminal(call.status));
   return <>
-    <PageHeader title="Call analytics" description="Measures generated from this simulation session, not clinic performance." />
+    <PageHeader title="Call analytics" description="Measures generated from retained fictional calls, not clinic performance." />
     <DemoNotice />
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard label="Total calls" value={calls.length} icon={PhoneCall} />

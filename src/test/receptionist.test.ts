@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, tickCall } from "../lib/receptionist";
+import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, endCall, summarizeReception, encodeReceptionHistory, decodeReceptionHistory, nextReceptionCallId, tickCall } from "../lib/receptionist";
 
 describe("Receptionist routing", () => {
   it("adds one greeting after takeover, never before it", () => {
@@ -90,5 +90,41 @@ describe("Receptionist input", () => {
     const result = submitReceptionInput(current, "x".repeat(500), "English", 1000);
     expect(result.messages.at(-2)?.text).toHaveLength(300);
     expect(result.messages.at(-1)?.text).toContain("only demonstrate");
+  });
+});
+
+describe("Receptionist handover and history", () => {
+  const call = () => startCall("CALL-001", settings, "busy", 0);
+  it("summarizes classified enquiries and direct transfer requests", () => {
+    const asked = sampleConversation(call(), "Telugu");
+    const transferred = requestTransfer(asked, 1000);
+    expect(summarizeReception(transferred)).toEqual({topics: ["hours", "staff"], languages: ["Telugu"], callerTurns: 1});
+  });
+  it("persists only finished metadata and fixed topics, never raw text", () => {
+    const asked = submitReceptionInput(call(), "fictional private text", "English", 1000);
+    const finished = endCall(asked, 2000);
+    const active = startCall("CALL-002", settings, "normal", 3000);
+    const encoded = encodeReceptionHistory([active, finished]);
+    expect(encoded).not.toContain("fictional private text");
+    expect(encoded).not.toContain("messages");
+    const restored = decodeReceptionHistory(encoded);
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.status).toBe("completed");
+    expect(restored[0]?.messages).toEqual([]);
+    expect(restored[0] && summarizeReception(restored[0])).toEqual({topics:["unknown"],languages:["English"],callerTurns:1});
+    expect(nextReceptionCallId(restored)).toBe("CALL-002");
+  });
+  it("rejects malformed or nonterminal storage records", () => {
+    expect(decodeReceptionHistory("{")).toEqual([]);
+    expect(decodeReceptionHistory('[{"id":"CALL-001","status":"ringing"}]')).toEqual([]);
+    const valid = JSON.parse(encodeReceptionHistory([endCall(call(), 1000)]));
+    valid[0].summary.topics.push("raw caller text");
+    expect(decodeReceptionHistory(JSON.stringify(valid))).toEqual([]);
+  });
+  it("caps retained history and prevents duplicate restored ids", () => {
+    const calls = Array.from({length: 60}, (_, i) => endCall(startCall(`CALL-${String(i+1).padStart(3, "0")}`, settings, "busy", 0), 1000));
+    expect(decodeReceptionHistory(encodeReceptionHistory(calls))).toHaveLength(50);
+    const item = endCall(call(), 1000);
+    expect(decodeReceptionHistory(encodeReceptionHistory([item,item]))).toHaveLength(1);
   });
 });

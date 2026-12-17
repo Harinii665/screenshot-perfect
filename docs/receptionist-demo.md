@@ -14,7 +14,7 @@ This update adds four screens to the existing Sevanya shell:
 5. Request staff. Answer the transfer as staff, or wait for it to time out and request a callback.
 6. Open Call Analytics to inspect the session counts. Try busy and closed clinic scenarios.
 
-Settings, transcripts and call history are memory-only, shared within one browser tab (reset on refresh).
+Settings, in-progress calls and transcripts are memory-only, shared within one browser tab (reset on refresh). Finished-call metadata and fixed enquiry labels are retained locally in the browser.
 The simulation uses an actual timer and optional browser speech recognition, but no live phone calls,
 LLM, real staff or patient records. Browser recognition may send audio to the browser speech service. Never speak or enter real patient information.
 Call history and callback requests are demonstration outcomes, not a real staff task queue.
@@ -55,3 +55,17 @@ medical advice or LLM responses. Telugu/Hindi recognition and playback depend on
 and language availability. The speech service may process audio remotely; use fictional
 phrases only. Test permission denial, unsupported browsers, microphone stop, ending a call
 while listening, staff transfer, timeout, and typing as a fallback.
+
+## Phase 4: handover context and local history
+
+During a simulated staff transfer or callback request, the Operations Call Centre
+shows the identified administrative topics, caller languages, current response language,
+last caller utterance (in memory only) and next routing step. This is a deterministic
+summary, not a live language model or medical assessment.
+
+End a fictional call and refresh. Its outcome, language, fixed enquiry labels and
+turn count should remain in history and analytics. The raw transcript, audio, active call
+and settings are not restored or stored. Only 50 finished records are retained; clear
+them with Clear finished history. Browser data deletion or blocked localStorage can
+remove or prevent saving. History is local to this browser origin and is not a shared
+database; avoid simultaneous tabs. Use fictional information only.
