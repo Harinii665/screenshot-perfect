@@ -16,7 +16,7 @@ The application includes five demo workspaces: Patient, Clinical, Operations, Ma
 
 The receptionist simulator supports configurable human-first call routing (5–60 seconds), AI-first and human-only modes, overflow and after-hours scenarios, simulated staff handover and callback requests, multilingual scripted conversations and session call analytics.
 
-The optional audio update adds browser-generated ring and hold sounds and scripted TTS responses, subject to available browser voices. There is no real AI model, microphone capture or telephony in this version.
+Browser-generated ring and hold sounds, TTS and optional browser speech recognition are available, subject to browser permissions, speech services and voice availability. Spoken fictional requests are submitted automatically to a limited, rule-based demo; typed requests can be submitted manually. There is no live AI model or telephony in this version. Speech recognition may send audio to the browser speech service; never use real patient information.
 
 See [receptionist demo guide](docs/receptionist-demo.md) for test scenarios and limitations. The simulator resets on refresh.
 

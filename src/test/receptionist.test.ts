@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, startCall, tickCall } from "../lib/receptionist";
+import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, tickCall } from "../lib/receptionist";
 
 describe("Receptionist routing", () => {
   it("adds one greeting after takeover, never before it", () => {
@@ -47,5 +47,48 @@ describe("Receptionist routing", () => {
     const c = startCall("1", settings, "busy", 0);
     expect(sampleConversation(sampleConversation(c, "Telugu"), "Hindi").language).toBe("Hindi");
     expect(sampleConversation({...c, settings:{...settings, languageSwitch:false}}, "Telugu").language).toBe("English");
+  });
+});
+
+
+describe("Receptionist input", () => {
+  const call = () => startCall("1", settings, "busy", 0);
+  it("answers supported English hours without changing routing", () => {
+    const result = submitReceptionInput(call(), "What are the clinic opening hours?", "English", 1000);
+    expect(result.status).toBe("ai");
+    expect(result.messages.at(-1)?.text).toContain("9 am");
+  });
+  it("recognises Telugu and Hindi text scripts and switches response language", () => {
+    const telugu = submitReceptionInput(call(), "క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది?", "English", 1000);
+    expect(telugu.language).toBe("Telugu");
+    const hindi = submitReceptionInput(telugu, "क्लिनिक कब खुलता है?", "Telugu", 2000);
+    expect(hindi.language).toBe("Hindi");
+  });
+  it("requests staff for an explicit supported phrase", () => {
+    const result = submitReceptionInput(call(), "I want to speak to a human", "English", 1000);
+    expect(result.status).toBe("transfer");
+    expect(result.deadline).toBe(26000);
+    expect(result.messages.at(-2)?.speaker).toBe("Caller");
+  });
+  it("does not transfer for negated or unrecognised phrases", () => {
+    expect(submitReceptionInput(call(), "Do not request staff", "English", 1000).status).toBe("ai");
+  });
+  it("honours disabled transfer, callback and language switching", () => {
+    const disabled = {...call(), settings: {...settings, handover: false, callback: false, languageSwitch: false}};
+    expect(submitReceptionInput(disabled, "मुझे स्टाफ से बात करनी है", "Hindi", 1000).language).toBe("English");
+    expect(submitReceptionInput(disabled, "request staff", "English", 1000).status).toBe("ai");
+    expect(submitReceptionInput(disabled, "call me back", "English", 1000).status).toBe("ai");
+  });
+  it("records an explicit demo callback but never edits a completed call", () => {
+    const result = submitReceptionInput(call(), "Please call me back", "English", 1000);
+    expect(result.status).toBe("callback");
+    expect(submitReceptionInput(result, "opening hours", "English", 2000)).toBe(result);
+  });
+  it("uses a bounded fallback for unknown questions and ignores empty input", () => {
+    const current = call();
+    expect(submitReceptionInput(current, "   ", "English", 1000)).toBe(current);
+    const result = submitReceptionInput(current, "x".repeat(500), "English", 1000);
+    expect(result.messages.at(-2)?.text).toHaveLength(300);
+    expect(result.messages.at(-1)?.text).toContain("only demonstrate");
   });
 });

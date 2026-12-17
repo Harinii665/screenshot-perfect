@@ -6,9 +6,10 @@ import { SectionCard } from "@/components/shared/SectionCard";
 import { MetricCard } from "@/components/shared/MetricCard";
 import { SectionLink } from "@/components/layout/SectionLink";
 import { useReception } from "@/lib/receptionist-store";
+import { ReceptionInput } from "./ReceptionInput";
 import {
-  answerCall, endCall, requestCallback, requestTransfer, sampleConversation, terminal,
-  type CallStatus, type Language, type ReceptionSettings, type RoutingMode, type Scenario,
+  answerCall, endCall, requestCallback, requestTransfer, terminal,
+  type CallStatus, type ReceptionSettings, type RoutingMode, type Scenario,
 } from "@/lib/receptionist";
 
 const statusLabels: Record<CallStatus, string> = {
@@ -22,7 +23,7 @@ const modes: Record<RoutingMode, string> = {
 
 function DemoNotice() {
   return <div className="mb-5 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm text-muted-foreground">
-    Simulation · fictional calls with scripted responses and browser-generated audio. No microphone, AI model or telephone service is connected.
+    Simulation · fictional calls with rule-based responses and optional browser speech input and playback. No live AI model or telephone service is connected.
     Changes are shared across workspaces in this tab and reset on refresh.
   </div>;
 }
@@ -37,7 +38,7 @@ export function ReceptionSettingsScreen() {
   const toggles: { key: "overflow" | "afterHours" | "languageSwitch" | "handover" | "callback"; title: string; detail: string }[] = [
     { key: "overflow", title: "AI overflow", detail: "Answer immediately when staff are busy." },
     { key: "afterHours", title: "After-hours AI", detail: "Answer immediately when the clinic is closed." },
-    { key: "languageSwitch", title: "Language switching", detail: "Simulate switching between English, Telugu and Hindi." },
+    { key: "languageSwitch", title: "Language switching", detail: "Allow responses in the selected or detected text-script language (English, Telugu or Hindi)." },
     { key: "handover", title: "Human handover", detail: "Allow the caller to request a transfer to staff." },
     { key: "callback", title: "Callback requests", detail: "Create a simulated callback when staff are unavailable." },
   ];
@@ -122,18 +123,15 @@ export function ReceptionCallScreen({ staff }: { staff: boolean }) {
           {!staff && pending && <Button asChild variant="link"><SectionLink workspace="operations" section="call-centre">Open staff simulator</SectionLink></Button>}
         </div>}
       </SectionCard>
-      <SectionCard title="Conversation" description="Scripted sample turns demonstrate multilingual speech when a matching voice is available." contentClassName="space-y-3">
-        {active?.status === "ai" && <div className="flex flex-wrap gap-2">
-          {(["English", "Telugu", "Hindi"] as Language[]).map(language => <Button key={language} variant="outline" size="sm" onClick={() => update(call => sampleConversation(call, language))}>Sample {language}</Button>)}
-        </div>}
-        {active?.status === "ai" && <Button variant="ghost" size="sm" disabled={!audio.enabled} onClick={audio.replay}><Volume2 />Replay last response</Button>}
+      <SectionCard title="Conversation" description="Speak or type a supported fictional request. Responses are rule-based." contentClassName="space-y-3">
+        {active?.status === "ai" && <ReceptionInput key={active.id} callId={active.id} initialLanguage={active.language} />}
         <div ref={transcriptRef} className="max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
-          {!latest?.messages.length && <p className="text-sm text-muted-foreground">No conversation turns yet. Start a call and wait for the AI, then choose a sample language.</p>}
+          {!latest?.messages.length && <p className="text-sm text-muted-foreground">No conversation turns yet. Start a call and wait for the AI, then speak or type a demo request.</p>}
           {latest?.messages.map((message, i) => <div key={i} className={message.speaker === "AI" ? "rounded-lg border p-3" : "rounded-lg bg-accent p-3"}>
             <p className="mb-1 text-xs font-medium text-muted-foreground">{message.speaker} · {message.language}</p><p className="text-sm">{message.text}</p>
           </div>)}
         </div>
-        {staff && latest?.transferRequested && <div className="rounded-lg border p-3 text-sm"><p className="font-medium">Handover context</p><p className="mt-1 text-muted-foreground">Caller requested a human. Last conversation language: {latest.language}. {latest.messages.filter(message => message.speaker === "Caller").length} scripted enquiry turn(s). See transcript above.</p></div>}
+        {staff && latest?.transferRequested && <div className="rounded-lg border p-3 text-sm"><p className="font-medium">Handover context</p><p className="mt-1 text-muted-foreground">Caller requested a human. Last conversation language: {latest.language}. {latest.messages.filter(message => message.speaker === "Caller").length} enquiry turn(s). See transcript above.</p></div>}
       </SectionCard>
     </div>
     {staff && <div className="mt-5"><SectionCard title="Session call history" description={`${callbackCount} callback request(s) · fictional data`}>

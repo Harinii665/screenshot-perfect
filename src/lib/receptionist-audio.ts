@@ -11,6 +11,7 @@ export interface ReceptionAudio {
   setEnabled: (enabled: boolean) => void;
   unlock: () => void;
   replay: () => void;
+  stopSpeech: () => void;
 }
 
 /** Original low-volume tones and browser TTS. No recorded audio, microphone or external AI. */
@@ -148,5 +149,5 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     unlock();
     speak(latestMessage);
   };
-  return { enabled, notice, setEnabled, unlock, replay };
+  return { enabled, notice, setEnabled, unlock, replay, stopSpeech };
 }

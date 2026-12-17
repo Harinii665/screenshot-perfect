@@ -98,3 +98,70 @@ export function sampleConversation(call: DemoCall, language: Language): DemoCall
     { speaker: "AI", text: demoPhrases[responseLanguage].response, language: responseLanguage },
   ] };
 }
+
+// Deliberately small, deterministic administrative vocabulary for a fictional demo.
+type DemoIntent = "hours" | "staff" | "callback" | "unknown";
+const phrases: Record<Language, Record<Exclude<DemoIntent, "unknown">, string[]>> = {
+  English: {
+    hours: ["what are the clinic opening hours", "what are your opening hours", "when is the clinic open", "opening hours", "clinic opening hours", "when does the clinic open"],
+    staff: ["i want to speak to a human", "i want to speak to staff", "please connect me to staff", "talk to a human", "speak to a human", "speak to staff", "connect me to staff", "request staff", "transfer me to a receptionist", "can i speak to a receptionist"],
+    callback: ["request callback", "please call me back", "call me back", "i want a callback"],
+  },
+  Telugu: {
+    hours: ["క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది", "క్లినిక్ ఎప్పుడు తెరుస్తారు", "క్లినిక్ సమయాలు"],
+    staff: ["సిబ్బందితో మాట్లాడాలి", "సిబ్బందితో మాట్లాడాలనుకుంటున్నాను", "రిసెప్షనిస్ట్‌తో మాట్లాడాలి"],
+    callback: ["నాకు తిరిగి కాల్ చేయండి", "తిరిగి కాల్ చేయండి"],
+  },
+  Hindi: {
+    hours: ["क्लिनिक कब खुलता है", "क्लिनिक का समय क्या है", "क्लिनिक के खुलने का समय"],
+    staff: ["मुझे स्टाफ से बात करनी है", "मुझे रिसेप्शनिस्ट से बात करनी है", "कृपया स्टाफ से बात करवाइए"],
+    callback: ["मुझे वापस कॉल करें", "कृपया वापस कॉल करें"],
+  },
+};
+const normalize = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\p{P}\p{S}]/gu, " ").replace(/\s+/g, " ").trim();
+export function inputLanguage(text: string, selected: Language): Language {
+  const telugu = /[\u0c00-\u0c7f]/u.test(text);
+  const hindi = /[\u0900-\u097f]/u.test(text);
+  if (telugu && !hindi) return "Telugu";
+  if (hindi && !telugu) return "Hindi";
+  return selected;
+}
+const replies: Record<Language, Record<"staff" | "callback" | "unavailable" | "unknown", string>> = {
+  English: {
+    staff: "I will request a transfer to the simulated receptionist. Please wait.",
+    callback: "Your simulated callback request has been recorded for this session.",
+    unavailable: "That option is disabled in this demo clinic's settings.",
+    unknown: "I can only demonstrate opening hours, staff transfer and callback requests. For anything else, please contact the clinic directly.",
+  },
+  Telugu: {
+    staff: "నమూనా రిసెప్షనిస్ట్‌కు కాల్ బదిలీ చేయడానికి ప్రయత్నిస్తాను.",
+    callback: "ఈ నమూనా సెషన్‌లో తిరిగి కాల్ చేయాలనే అభ్యర్థన నమోదు చేయబడింది.",
+    unavailable: "ఈ నమూనా క్లినిక్ సెట్టింగుల్లో ఆ ఎంపిక అందుబాటులో లేదు.",
+    unknown: "ఈ నమూనాలో క్లినిక్ సమయాలు, సిబ్బందికి బదిలీ, తిరిగి కాల్ అభ్యర్థనలు మాత్రమే చూపగలను. ఇతర విషయాలకు క్లినిక్‌ను నేరుగా సంప్రదించండి.",
+  },
+  Hindi: {
+    staff: "मैं डेमो रिसेप्शनिस्ट से संपर्क करने का प्रयास करूँगी। कृपया प्रतीक्षा करें।",
+    callback: "इस डेमो सत्र में आपके कॉलबैक का अनुरोध दर्ज हो गया है।",
+    unavailable: "डेमो क्लिनिक की सेटिंग में यह विकल्प बंद है।",
+    unknown: "इस डेमो में मैं केवल खुलने का समय, स्टाफ से संपर्क और कॉलबैक दिखा सकती हूँ। अन्य बातों के लिए सीधे क्लिनिक से संपर्क करें।",
+  },
+};
+
+export function submitReceptionInput(call: DemoCall, raw: string, selected: Language, now: number): DemoCall {
+  const text = raw.trim().slice(0, 300);
+  if (call.status !== "ai" || !text) return call;
+  const language = inputLanguage(text, selected);
+  const responseLanguage = call.settings.languageSwitch ? language : call.language;
+  const normalized = normalize(text);
+  const intent: DemoIntent = (["hours", "staff", "callback"] as const)
+    .find(key => phrases[language][key].some(phrase => normalize(phrase) === normalized)) ?? "unknown";
+  const reply = intent === "hours" ? demoPhrases[responseLanguage].response :
+    (intent === "staff" && !call.settings.handover) || (intent === "callback" && !call.settings.callback)
+      ? replies[responseLanguage].unavailable : replies[responseLanguage][intent];
+  const next: DemoCall = { ...call, language: responseLanguage, messages: [...call.messages,
+    { speaker: "Caller", language, text }, aiMessage(responseLanguage, reply),
+  ] };
+  if (intent === "staff") return requestTransfer(next, now);
+  if (intent === "callback") return requestCallback(next, now);
+  return next;
+}

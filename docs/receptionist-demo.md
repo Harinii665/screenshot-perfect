@@ -15,10 +15,10 @@ This update adds four screens to the existing Sevanya shell:
 6. Open Call Analytics to inspect the session counts. Try busy and closed clinic scenarios.
 
 Settings, transcripts and call history are memory-only, shared within one browser tab (reset on refresh).
-The current simulation uses an actual timer but no phone calls, no microphone, no speech recognition,
-no LLM, no real staff, no patient records and no external services. Never enter real patient information.
+The simulation uses an actual timer and optional browser speech recognition, but no live phone calls,
+LLM, real staff or patient records. Browser recognition may send audio to the browser speech service. Never speak or enter real patient information.
 Call history and callback requests are demonstration outcomes, not a real staff task queue.
-The simulated language switch is triggered by choosing a labelled sample, not automatic speech detection.
+Language switching uses a labelled sample or the chosen input language and Telugu/Devanagari text-script detection. Speech recognition requires choosing a locale; automatic spoken language detection is not implemented.
 A real implementation will need server-side routing, authorised call-control webhooks, a voice provider,
 authentication, verified staff availability and transfer destinations, privacy and retention controls, and
 a real callback workflow. Provider and integration choices are intentionally deferred.
@@ -37,3 +37,21 @@ a compatible browser/system voice exists. Mute sound stops audio; enable it to r
 Replay last response retries speech after enabling/installing a matching voice.
 Some browsers block audio or do not offer Telugu/Hindi voices; text remains functional.
 No microphone, live model, real telephone service or persistence is added in this phase.
+
+## Phase 3: microphone and typed requests
+
+Open the local app using http://localhost:<development-port> (not a plain HTTP LAN IP).
+Start a fictional call and let the AI answer. Select English, Telugu or Hindi; click
+Speak, allow microphone access, and speak one of the displayed fictional phrases.
+Final recognised speech is automatically submitted; the response is displayed and read aloud
+when a matching voice is available. Click Speak again for another turn. Stop microphone
+cancels recognition. If speech is unavailable, use the editable text field or a suggested
+phrase and press Send request. Automatic actions apply only to simulated calls.
+
+Supported demo requests: opening hours, staff transfer and callback. Exact phrase
+matching (ignoring case and punctuation) intentionally avoids interpreting unknown or
+negated requests as actions. Other input receives a limited fallback. No real bookings,
+medical advice or LLM responses. Telugu/Hindi recognition and playback depend on browser
+and language availability. The speech service may process audio remotely; use fictional
+phrases only. Test permission denial, unsupported browsers, microphone stop, ending a call
+while listening, staff transfer, timeout, and typing as a fallback.
