@@ -82,6 +82,8 @@ export interface Appointment {
   type: string;
   status: AppointmentStatus;
   location: string;
+  preRegistration?: "Submitted" | "Reviewed";
+  queueOrder?: number;
   queueToken?: string;
   waitMins?: number;
 }

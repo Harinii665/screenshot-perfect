@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { initialAppointments, type Appointment, type AppointmentStatus } from "@/data/mock";
+import { DEMO_TODAY, initialAppointments, type Appointment, type AppointmentStatus } from "@/data/mock";
 import { createDemoBooking, type BookingRequest, type BookingResult } from "./appointment-booking";
+import { applyVisitAction, isBooked, type VisitAction } from "./visit-flow";
 import type { ClinicProfile } from "./receptionist";
 
 interface DemoStore {
   appointments: Appointment[];
+  visitDate: string;
+  setVisitDate: (date: string) => void;
+  visitAction: (id: string, action: VisitAction) => void;
   bookAppointment: (request: BookingRequest, profile: ClinicProfile) => BookingResult;
   setAppointmentStatus: (id: string, status: AppointmentStatus) => void;
 }
@@ -18,6 +22,7 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
   const [appointments, setAppointments] = useState<Appointment[]>(initialAppointments);
 
   const current = useRef(appointments);
+  const [visitDate, setVisitDate] = useState(DEMO_TODAY);
   const bookAppointment = useCallback((request: BookingRequest, profile: ClinicProfile): BookingResult => {
     const result = createDemoBooking(current.current, request, profile);
     if (result.ok) {
@@ -27,6 +32,8 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
   const setAppointmentStatus = useCallback((id: string, status: AppointmentStatus) => {
+    const existing = current.current.find(a => a.id === id);
+    if (!existing || !isBooked(existing) || !["Confirmed", "Cancelled"].includes(status)) return;
     current.current = current.current.map((a) => (a.id === id ? { ...a, status } : a));
     setAppointments(current.current);
     toast(`${id} marked as ${status.toLowerCase()}`, {
@@ -34,9 +41,15 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const visitAction = useCallback((id: string, action: VisitAction) => {
+    const result = applyVisitAction(current.current, id, action, visitDate);
+    if (!result.ok) { toast.error(result.error); return; }
+    current.current = result.appointments;
+    setAppointments(current.current);
+  }, [visitDate]);
   const value = useMemo(
-    () => ({ appointments, setAppointmentStatus, bookAppointment }),
-    [appointments, setAppointmentStatus, bookAppointment],
+    () => ({ appointments, setAppointmentStatus, bookAppointment, visitDate, setVisitDate, visitAction }),
+    [appointments, setAppointmentStatus, bookAppointment, visitDate, visitAction],
   );
   return <DemoStoreContext.Provider value={value}>{children}</DemoStoreContext.Provider>;
 }
