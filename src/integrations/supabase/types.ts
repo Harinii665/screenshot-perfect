@@ -14,16 +14,812 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      appointments: {
+        Row: {
+          appointment_type: string
+          created_at: string
+          created_by: string | null
+          department_id: string
+          ends_at: string | null
+          id: string
+          location: string
+          organization_id: string
+          patient_id: string
+          practitioner_id: string
+          queue_token: string | null
+          starts_at: string | null
+          status: Database["public"]["Enums"]["appointment_status"]
+          time_range: unknown
+          updated_at: string
+          wait_minutes: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          appointment_type: string
+          created_at?: string
+          created_by?: string | null
+          department_id: string
+          ends_at?: never
+          id?: string
+          location?: string
+          organization_id: string
+          patient_id: string
+          practitioner_id: string
+          queue_token?: string | null
+          starts_at?: never
+          status?: Database["public"]["Enums"]["appointment_status"]
+          time_range: unknown
+          updated_at?: string
+          wait_minutes?: number | null
+        }
+        Update: {
+          appointment_type?: string
+          created_at?: string
+          created_by?: string | null
+          department_id?: string
+          ends_at?: never
+          id?: string
+          location?: string
+          organization_id?: string
+          patient_id?: string
+          practitioner_id?: string
+          queue_token?: string | null
+          starts_at?: never
+          status?: Database["public"]["Enums"]["appointment_status"]
+          time_range?: unknown
+          updated_at?: string
+          wait_minutes?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointments_organization_id_department_id_fkey"
+            columns: ["organization_id", "department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "appointments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_organization_id_patient_id_fkey"
+            columns: ["organization_id", "patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "appointments_organization_id_practitioner_id_fkey"
+            columns: ["organization_id", "practitioner_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      audit_logs: {
+        Row: {
+          action: string
+          actor_profile_id: string | null
+          actor_role: Database["public"]["Enums"]["app_role"] | null
+          created_at: string
+          id: string
+          metadata: NonNullable<Json>
+          organization_id: string
+          resource_id: string | null
+          resource_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_profile_id?: string | null
+          actor_role?: Database["public"]["Enums"]["app_role"] | null
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          organization_id: string
+          resource_id?: string | null
+          resource_type: string
+        }
+        Update: {
+          action?: string
+          actor_profile_id?: string | null
+          actor_role?: Database["public"]["Enums"]["app_role"] | null
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          organization_id?: string
+          resource_id?: string | null
+          resource_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      call_history: {
+        Row: {
+          caller_phone_masked: string | null
+          duration_seconds: number
+          ended_at: string | null
+          enquiry_category: Database["public"]["Enums"]["enquiry_category"]
+          handover_notes: string | null
+          handover_reason: string | null
+          handover_requested: boolean
+          id: string
+          language: string
+          organization_id: string
+          outcome: Database["public"]["Enums"]["call_outcome"] | null
+          routing_mode: Database["public"]["Enums"]["routing_mode"]
+          scenario: string
+          started_at: string
+          status: Database["public"]["Enums"]["call_status"]
+        }
+        ComputedFields: never
+        Insert: {
+          caller_phone_masked?: string | null
+          duration_seconds?: number
+          ended_at?: string | null
+          enquiry_category?: Database["public"]["Enums"]["enquiry_category"]
+          handover_notes?: string | null
+          handover_reason?: string | null
+          handover_requested?: boolean
+          id?: string
+          language?: string
+          organization_id: string
+          outcome?: Database["public"]["Enums"]["call_outcome"] | null
+          routing_mode?: Database["public"]["Enums"]["routing_mode"]
+          scenario?: string
+          started_at?: string
+          status?: Database["public"]["Enums"]["call_status"]
+        }
+        Update: {
+          caller_phone_masked?: string | null
+          duration_seconds?: number
+          ended_at?: string | null
+          enquiry_category?: Database["public"]["Enums"]["enquiry_category"]
+          handover_notes?: string | null
+          handover_reason?: string | null
+          handover_requested?: boolean
+          id?: string
+          language?: string
+          organization_id?: string
+          outcome?: Database["public"]["Enums"]["call_outcome"] | null
+          routing_mode?: Database["public"]["Enums"]["routing_mode"]
+          scenario?: string
+          started_at?: string
+          status?: Database["public"]["Enums"]["call_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_history_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      callback_requests: {
+        Row: {
+          assigned_to: string | null
+          call_id: string | null
+          caller_name: string
+          caller_phone: string
+          created_at: string
+          id: string
+          language: string
+          organization_id: string
+          preferred_time_window: string | null
+          reason: string | null
+          resolution_notes: string | null
+          resolved_at: string | null
+          status: Database["public"]["Enums"]["callback_status"]
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_to?: string | null
+          call_id?: string | null
+          caller_name: string
+          caller_phone: string
+          created_at?: string
+          id?: string
+          language?: string
+          organization_id: string
+          preferred_time_window?: string | null
+          reason?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          status?: Database["public"]["Enums"]["callback_status"]
+        }
+        Update: {
+          assigned_to?: string | null
+          call_id?: string | null
+          caller_name?: string
+          caller_phone?: string
+          created_at?: string
+          id?: string
+          language?: string
+          organization_id?: string
+          preferred_time_window?: string | null
+          reason?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          status?: Database["public"]["Enums"]["callback_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "callback_requests_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "callback_requests_organization_id_call_id_fkey"
+            columns: ["organization_id", "call_id"]
+            isOneToOne: false
+            referencedRelation: "call_history"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "callback_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clinic_settings: {
+        Row: {
+          after_hours_enabled: boolean
+          callback_enabled: boolean
+          clinic_name: string
+          closes_at: string
+          default_language: string
+          greetings: NonNullable<Json>
+          id: string
+          language_switch_enabled: boolean
+          opens_at: string
+          organization_id: string
+          overflow_enabled: boolean
+          overflow_timeout_seconds: number
+          routing_mode: Database["public"]["Enums"]["routing_mode"]
+          staff_handover_enabled: boolean
+          supported_languages: string[]
+          timezone: string
+          updated_at: string
+          working_days: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          after_hours_enabled?: boolean
+          callback_enabled?: boolean
+          clinic_name: string
+          closes_at?: string
+          default_language?: string
+          greetings?: NonNullable<Json>
+          id?: string
+          language_switch_enabled?: boolean
+          opens_at?: string
+          organization_id: string
+          overflow_enabled?: boolean
+          overflow_timeout_seconds?: number
+          routing_mode?: Database["public"]["Enums"]["routing_mode"]
+          staff_handover_enabled?: boolean
+          supported_languages?: string[]
+          timezone?: string
+          updated_at?: string
+          working_days?: number[]
+        }
+        Update: {
+          after_hours_enabled?: boolean
+          callback_enabled?: boolean
+          clinic_name?: string
+          closes_at?: string
+          default_language?: string
+          greetings?: NonNullable<Json>
+          id?: string
+          language_switch_enabled?: boolean
+          opens_at?: string
+          organization_id?: string
+          overflow_enabled?: boolean
+          overflow_timeout_seconds?: number
+          routing_mode?: Database["public"]["Enums"]["routing_mode"]
+          staff_handover_enabled?: boolean
+          supported_languages?: string[]
+          timezone?: string
+          updated_at?: string
+          working_days?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clinic_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      departments: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          organization_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          organization_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "departments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string | null
+          organization_id: string
+          patient_id: string | null
+          practitioner_id: string | null
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["app_role"]
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: string
+          invited_by?: string | null
+          organization_id: string
+          patient_id?: string | null
+          practitioner_id?: string | null
+          revoked_at?: string | null
+          role: Database["public"]["Enums"]["app_role"]
+          token_hash: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          organization_id?: string
+          patient_id?: string | null
+          practitioner_id?: string | null
+          revoked_at?: string | null
+          role?: Database["public"]["Enums"]["app_role"]
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_invitations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_invitations_organization_id_patient_id_fkey"
+            columns: ["organization_id", "patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "organization_invitations_organization_id_practitioner_id_fkey"
+            columns: ["organization_id", "practitioner_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      organization_memberships: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          organization_id: string
+          profile_id: string
+          role: Database["public"]["Enums"]["app_role"]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          organization_id: string
+          profile_id: string
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          organization_id?: string
+          profile_id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_memberships_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_memberships_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          created_at: string
+          id: string
+          is_fictional: boolean
+          name: string
+          slug: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_fictional?: boolean
+          name: string
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_fictional?: boolean
+          name?: string
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      patients: {
+        Row: {
+          allergies: string[]
+          blood_group: string | null
+          created_at: string
+          dob: string
+          email: string | null
+          full_name: string
+          gender: string | null
+          id: string
+          medical_record_number: string
+          organization_id: string
+          phone: string | null
+          primary_practitioner_id: string | null
+          profile_id: string | null
+          registration_status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allergies?: string[]
+          blood_group?: string | null
+          created_at?: string
+          dob: string
+          email?: string | null
+          full_name: string
+          gender?: string | null
+          id?: string
+          medical_record_number: string
+          organization_id: string
+          phone?: string | null
+          primary_practitioner_id?: string | null
+          profile_id?: string | null
+          registration_status?: string
+          updated_at?: string
+        }
+        Update: {
+          allergies?: string[]
+          blood_group?: string | null
+          created_at?: string
+          dob?: string
+          email?: string | null
+          full_name?: string
+          gender?: string | null
+          id?: string
+          medical_record_number?: string
+          organization_id?: string
+          phone?: string | null
+          primary_practitioner_id?: string | null
+          profile_id?: string | null
+          registration_status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patients_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patients_organization_id_primary_practitioner_id_fkey"
+            columns: ["organization_id", "primary_practitioner_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "patients_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      practitioners: {
+        Row: {
+          consultation_duration_minutes: number
+          created_at: string
+          department_id: string
+          display_name: string
+          id: string
+          is_active: boolean
+          is_bookable: boolean
+          organization_id: string
+          profile_id: string | null
+          specialty: string
+        }
+        ComputedFields: never
+        Insert: {
+          consultation_duration_minutes?: number
+          created_at?: string
+          department_id: string
+          display_name: string
+          id?: string
+          is_active?: boolean
+          is_bookable?: boolean
+          organization_id: string
+          profile_id?: string | null
+          specialty: string
+        }
+        Update: {
+          consultation_duration_minutes?: number
+          created_at?: string
+          department_id?: string
+          display_name?: string
+          id?: string
+          is_active?: boolean
+          is_bookable?: boolean
+          organization_id?: string
+          profile_id?: string | null
+          specialty?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practitioners_organization_id_department_id_fkey"
+            columns: ["organization_id", "department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "practitioners_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practitioners_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          phone: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          full_name: string
+          id: string
+          phone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          full_name?: string
+          id?: string
+          phone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      accept_invitation: { Args: { p_token: string }; Returns: string }
+      book_appointment: {
+        Args: {
+          p_appointment_type: string
+          p_organization_id: string
+          p_patient_id: string
+          p_practitioner_id: string
+          p_start_time: string
+        }
+        Returns: string
+      }
+      create_invitation: {
+        Args: {
+          p_email: string
+          p_organization_id: string
+          p_patient_id?: string
+          p_practitioner_id?: string
+          p_role: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: {
+          invitation_id: string
+          token: string
+        }[]
+      }
+      get_management_analytics: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
+      list_patient_directory: {
+        Args: { p_organization_id: string }
+        Returns: {
+          dob: string
+          email: string
+          full_name: string
+          has_account: boolean
+          id: string
+          medical_record_number: string
+          phone: string
+          registration_status: string
+        }[]
+      }
+      my_org_role: {
+        Args: { p_organization_id: string }
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      register_patient: {
+        Args: {
+          p_dob: string
+          p_email?: string
+          p_full_name: string
+          p_gender?: string
+          p_medical_record_number: string
+          p_organization_id: string
+          p_phone?: string
+        }
+        Returns: string
+      }
+      revoke_invitation: {
+        Args: { p_invitation_id: string }
+        Returns: undefined
+      }
+      set_membership: {
+        Args: {
+          p_is_active: boolean
+          p_membership_id: string
+          p_role: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: undefined
+      }
+      transition_appointment: {
+        Args: {
+          p_appointment_id: string
+          p_status: Database["public"]["Enums"]["appointment_status"]
+        }
+        Returns: Database["public"]["Enums"]["appointment_status"]
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role:
+        | "patient"
+        | "doctor"
+        | "operations_staff"
+        | "management"
+        | "administrator"
+      appointment_status:
+        | "scheduled"
+        | "confirmed"
+        | "checked_in"
+        | "waiting"
+        | "in_consultation"
+        | "completed"
+        | "cancelled"
+        | "no_show"
+      call_outcome:
+        | "resolved_by_ai"
+        | "resolved_by_staff"
+        | "transferred"
+        | "callback_scheduled"
+        | "missed"
+      call_status:
+        | "ringing"
+        | "ai"
+        | "human"
+        | "transfer"
+        | "callback"
+        | "completed"
+        | "missed"
+      callback_status: "pending" | "assigned" | "resolved" | "cancelled"
+      enquiry_category:
+        | "hours"
+        | "booking"
+        | "staff_handover"
+        | "callback"
+        | "general"
+      routing_mode: "hybrid" | "ai" | "human"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +946,49 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: [
+        "patient",
+        "doctor",
+        "operations_staff",
+        "management",
+        "administrator",
+      ],
+      appointment_status: [
+        "scheduled",
+        "confirmed",
+        "checked_in",
+        "waiting",
+        "in_consultation",
+        "completed",
+        "cancelled",
+        "no_show",
+      ],
+      call_outcome: [
+        "resolved_by_ai",
+        "resolved_by_staff",
+        "transferred",
+        "callback_scheduled",
+        "missed",
+      ],
+      call_status: [
+        "ringing",
+        "ai",
+        "human",
+        "transfer",
+        "callback",
+        "completed",
+        "missed",
+      ],
+      callback_status: ["pending", "assigned", "resolved", "cancelled"],
+      enquiry_category: [
+        "hours",
+        "booking",
+        "staff_handover",
+        "callback",
+        "general",
+      ],
+      routing_mode: ["hybrid", "ai", "human"],
+    },
   },
 } as const
