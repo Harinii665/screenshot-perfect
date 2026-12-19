@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { toast } from "sonner";
 
 import { DEMO_TODAY, initialAppointments, type Appointment, type AppointmentStatus } from "@/data/mock";
-import { createDemoBooking, type BookingRequest, type BookingResult } from "./appointment-booking";
+import { createDemoBooking, rescheduleDemoBooking, type RescheduleRequest, type BookingRequest, type BookingResult } from "./appointment-booking";
 import { applyVisitAction, isBooked, type VisitAction } from "./visit-flow";
 import type { ClinicProfile } from "./receptionist";
 
@@ -12,6 +12,7 @@ interface DemoStore {
   setVisitDate: (date: string) => void;
   visitAction: (id: string, action: VisitAction) => void;
   bookAppointment: (request: BookingRequest, profile: ClinicProfile) => BookingResult;
+  rescheduleAppointment: (id: string, request: RescheduleRequest, profile: ClinicProfile) => BookingResult;
   setAppointmentStatus: (id: string, status: AppointmentStatus) => void;
 }
 
@@ -28,6 +29,18 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
     if (result.ok) {
       current.current = [...current.current, result.appointment];
       setAppointments(current.current);
+    }
+    return result;
+  }, []);
+  const rescheduleAppointment = useCallback((id: string, request: RescheduleRequest, profile: ClinicProfile): BookingResult => {
+    const previous = current.current.find(a => a.id === id);
+    const result = rescheduleDemoBooking(current.current, id, request, profile);
+    if (result.ok) {
+      current.current = current.current.map(a => a.id === id ? result.appointment : a);
+      setAppointments(current.current);
+      if (previous && previous.date !== DEMO_TODAY && !current.current.some(a => a.date === previous.date)) {
+        setVisitDate(date => date === previous.date ? result.appointment.date : date);
+      }
     }
     return result;
   }, []);
@@ -48,8 +61,8 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
     setAppointments(current.current);
   }, [visitDate]);
   const value = useMemo(
-    () => ({ appointments, setAppointmentStatus, bookAppointment, visitDate, setVisitDate, visitAction }),
-    [appointments, setAppointmentStatus, bookAppointment, visitDate, visitAction],
+    () => ({ appointments, setAppointmentStatus, bookAppointment, rescheduleAppointment, visitDate, setVisitDate, visitAction }),
+    [appointments, setAppointmentStatus, bookAppointment, rescheduleAppointment, visitDate, visitAction],
   );
   return <DemoStoreContext.Provider value={value}>{children}</DemoStoreContext.Provider>;
 }

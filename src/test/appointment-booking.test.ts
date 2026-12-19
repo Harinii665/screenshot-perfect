@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialAppointments, PERSONA_PATIENT_ID } from "../data/mock";
-import { availableBookingSlots, bookingDates, createDemoBooking } from "../lib/appointment-booking";
+import { availableBookingSlots, availableRescheduleSlots, bookingDates, createDemoBooking, canRescheduleAppointment, rescheduleDemoBooking } from "../lib/appointment-booking";
 import { defaultClinicProfile, defaultReceptionSettings, recordDemoBooking, startCall, submitReceptionInput } from "../lib/receptionist";
 
 describe("Demo appointment booking", () => {
@@ -37,5 +37,46 @@ describe("Demo appointment booking", () => {
     expect(confirmed.bookingId).toBe("APT-30122");
     expect(recordDemoBooking(confirmed,"APT-30123","2026-12-22","14:30")).toBe(confirmed);
     expect(recordDemoBooking(call,"APT-30122","2026-12-22","13:30")).toBe(call);
+  });
+});
+
+
+describe("Demo appointment rescheduling", () => {
+  const p = defaultClinicProfile;
+  const id = "APT-30120";
+  const current = initialAppointments.find(a => a.id === id)!;
+  it("keeps the same identity, patient, practitioner and visit type and resets registration", () => {
+    const existing = { ...current, status: "Confirmed" as const, preRegistration: "Reviewed" as const };
+    const snapshot = initialAppointments.map(a => a.id === id ? existing : a);
+    const result = rescheduleDemoBooking(snapshot, id, { date: "2026-12-22", time: "13:30" }, p);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.appointment).toMatchObject({ id, patientId: current.patientId, practitionerId: current.practitionerId, type: current.type, status: "Scheduled", date: "2026-12-22", time: "13:30" });
+    expect(result.appointment.preRegistration).toBeUndefined();
+    expect(existing.time).toBe("14:00");
+    expect(existing.preRegistration).toBe("Reviewed");
+  });
+  it("excludes the unchanged slot but allows a valid new slot", () => {
+    const slots = availableRescheduleSlots(initialAppointments, p, id, "2026-12-22");
+    expect(slots).toContain("13:30");
+    expect(slots).not.toContain("14:00");
+    expect(rescheduleDemoBooking(initialAppointments, id, { date: current.date, time: current.time }, p).ok).toBe(false);
+  });
+  it("revalidates both patient and practitioner conflicts and clinic days", () => {
+    const byDoctor = { ...current, id: "APT-90001", patientId: "PT-20485", time: "15:00" };
+    const byPatient = { ...current, id: "APT-90002", practitionerId: "PR-1001", time: "16:00" };
+    const all = [...initialAppointments, byDoctor, byPatient];
+    for (const [date, time] of [["2026-12-22", "15:00"], ["2026-12-22", "16:00"], ["2026-12-19", "12:00"], ["2026-12-22", "17:00"]] as const) {
+      expect(rescheduleDemoBooking(all, id, { date, time }, p).ok).toBe(false);
+    }
+  });
+  it("prevents moving cancelled, completed, waiting, or in-progress appointments and unsupported diagnostics", () => {
+    for (const status of ["Cancelled", "Completed", "Checked in", "Waiting", "In consultation", "No-show"] as const) {
+      const moved = { ...current, status };
+      expect(canRescheduleAppointment(moved)).toBe(false);
+      expect(rescheduleDemoBooking([moved], id, { date: "2026-12-22", time: "13:30" }, p).ok).toBe(false);
+    }
+    expect(canRescheduleAppointment({ ...current, practitionerId: "PR-1006" })).toBe(false);
+    expect(rescheduleDemoBooking(initialAppointments, "missing", { date: "2026-12-22", time: "13:30" }, p).ok).toBe(false);
   });
 });

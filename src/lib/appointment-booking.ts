@@ -45,3 +45,43 @@ export function createDemoBooking(appointments: Appointment[], request: BookingR
     status: "Scheduled", location: "Demo clinic — room to be assigned" }};
 }
 export const defaultBookingPatient = PERSONA_PATIENT_ID;
+
+
+export interface RescheduleRequest {
+  date: string;
+  time: string;
+}
+
+export function canRescheduleAppointment(appointment: Appointment): boolean {
+  return ["Scheduled", "Confirmed"].includes(appointment.status) &&
+    appointment.date >= DEMO_TODAY && bookablePractitioners.some(p => p.id === appointment.practitionerId);
+}
+
+export function availableRescheduleSlots(appointments: Appointment[], profile: ClinicProfile,
+  appointmentId: string, date: string): string[] {
+  const existing = appointments.find(a => a.id === appointmentId);
+  if (!existing || !canRescheduleAppointment(existing)) return [];
+  return availableBookingSlots(appointments.filter(a => a.id !== appointmentId), profile,
+    existing.patientId, existing.practitionerId, date)
+    .filter(time => date !== existing.date || time !== existing.time);
+}
+
+/** Move the existing fictional booking, not create a second appointment. */
+export function rescheduleDemoBooking(appointments: Appointment[], appointmentId: string,
+  request: RescheduleRequest, profile: ClinicProfile): BookingResult {
+  const existing = appointments.find(a => a.id === appointmentId);
+  if (!existing || !canRescheduleAppointment(existing)) {
+    return { ok: false, error: "This appointment cannot be rescheduled." };
+  }
+  if (!availableRescheduleSlots(appointments, profile, appointmentId, request.date).includes(request.time)) {
+    return { ok: false, error: "Choose a different available date and time." };
+  }
+  const appointment: Appointment = { ...existing, date: request.date, time: request.time,
+    status: "Scheduled", location: "Demo clinic — room to be assigned" };
+  // The new visit must be confirmed and registration reviewed again.
+  delete appointment.preRegistration;
+  delete appointment.queueOrder;
+  delete appointment.queueToken;
+  delete appointment.waitMins;
+  return { ok: true, appointment };
+}

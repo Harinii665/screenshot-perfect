@@ -10,11 +10,13 @@ export function AppointmentCard({
   appointment,
   perspective = "patient",
   actions,
+  showPractitioner = false,
 }: {
   appointment: Appointment;
   /** "patient" shows the practitioner; "staff" shows the patient. */
   perspective?: "patient" | "staff";
   actions?: ReactNode;
+  showPractitioner?: boolean;
 }) {
   const who =
     perspective === "patient"
@@ -27,6 +29,9 @@ export function AppointmentCard({
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">{appointment.type}</p>
           <p className="truncate text-sm text-muted-foreground">{who}</p>
+          {perspective === "staff" && showPractitioner && (
+            <p className="truncate text-sm text-muted-foreground">{practitionerName(appointment.practitionerId)}</p>
+          )}
         </div>
         <StatusBadge status={appointment.status} />
       </div>
