@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { voice as cloudVoice } from "./voice-client";
 import type { DemoCall, Language } from "./receptionist";
 
 const locales: Record<Language, string> = {
@@ -6,6 +7,8 @@ const locales: Record<Language, string> = {
 };
 
 export interface ReceptionAudio {
+  cloudCode: string;
+  setCloudCode: (code:string)=>void;
   enabled: boolean;
   notice: string;
   setEnabled: (enabled: boolean) => void;
@@ -14,8 +17,12 @@ export interface ReceptionAudio {
   stopSpeech: () => void;
 }
 
-/** Original low-volume tones and browser TTS. No recorded audio, microphone or external AI. */
+/** Original low-volume tones and browser TTS. Cloud audio is opt-in for a single call. */
 export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio {
+  const [cloudCode,setCloudCode]=useState("");
+  const cloudAudio=useRef<HTMLAudioElement|null>(null);
+  const pending=useRef<AbortController|null>(null);
+  useEffect(()=>{if(active?.status!=="ai")setCloudCode("");},[active?.status]);
   const [enabled, setEnabledState] = useState(true);
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
@@ -24,6 +31,9 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const stopSpeech = useCallback(() => {
     speechGeneration.current += 1;
+    pending.current?.abort();
+    cloudAudio.current?.pause();
+    cloudAudio.current=null;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     utteranceRef.current = null;
   }, []);
@@ -100,9 +110,25 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     };
   }, [enabled, ready, status, callId]);
 
-  const speak = useCallback((message: DemoCall["messages"][number]) => {
+  const speak = useCallback(async (message: DemoCall["messages"][number]) => {
     stopSpeech();
     setNotice("");
+    if(cloudCode){
+      const task=new AbortController();
+      pending.current=task;
+      try{
+        const {wav}=await cloudVoice(cloudCode,message.language,{action:"speak",text:message.text},task.signal);
+        if(task.signal.aborted)return;
+        if(!wav)throw new Error();
+        const player=new Audio("data:audio/wav;base64,"+wav);
+        cloudAudio.current=player;
+        await player.play();
+        return;
+      }catch{
+        if(task.signal.aborted)return;
+        setNotice("Cloud playback unavailable. Trying the browser voice. You can also read the reply.");
+      }
+    }
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
       setNotice("Speech playback is not supported in this browser.");
       return;
@@ -129,7 +155,7 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     };
     utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
-  }, [stopSpeech]);
+  }, [stopSpeech,cloudCode]);
 
   const latestMessage = active?.messages.at(-1);
   useEffect(() => {
@@ -149,5 +175,5 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     unlock();
     speak(latestMessage);
   };
-  return { enabled, notice, setEnabled, unlock, replay, stopSpeech };
+  return { cloudCode,setCloudCode,enabled, notice, setEnabled, unlock, replay, stopSpeech };
 }

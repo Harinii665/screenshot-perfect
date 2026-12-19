@@ -62,7 +62,7 @@ export interface DemoCall {
   restoredSummary?: ReceptionSummary;
   bookingRequested?: boolean;
   bookingId?: string;
-  messages: { speaker: "Caller" | "AI"; text: string; language: Language }[];
+  messages: { speaker: "Caller" | "AI"; text: string; language: Language; intent?: DemoIntent }[];
 }
 export const terminal = (status: CallStatus) => ["callback", "completed", "missed"].includes(status);
 
@@ -161,7 +161,7 @@ export function sampleConversation(call: DemoCall, language: Language): DemoCall
 }
 
 // Deliberately small, deterministic administrative vocabulary for a fictional demo.
-type DemoIntent = "hours" | "staff" | "callback" | "booking" | "unknown";
+export type DemoIntent = "hours" | "staff" | "callback" | "booking" | "unknown";
 const phrases: Record<Language, Record<Exclude<DemoIntent, "unknown">, string[]>> = {
   English: {
     hours: ["what are the clinic opening hours", "what are your opening hours", "when is the clinic open", "opening hours", "clinic opening hours", "when does the clinic open"],
@@ -219,13 +219,14 @@ const replies: Record<Language, Record<"staff" | "callback" | "booking" | "unava
   },
 };
 
-export function submitReceptionInput(call: DemoCall, raw: string, selected: Language, now: number): DemoCall {
+export function submitReceptionInput(call: DemoCall, raw: string, selected: Language, now: number, inferred?: DemoIntent): DemoCall {
   const text = raw.trim().slice(0, 300);
   if (call.status !== "ai" || !text) return call;
   const language = inputLanguage(text, selected);
   const allowed = call.settings.profile.languages.includes(language);
   const responseLanguage = call.settings.languageSwitch && allowed ? language : call.language;
-  const intent = allowed ? classifyReceptionInput(text, language) : "unknown";
+  const exact = classifyReceptionInput(text, language);
+  const intent = !allowed ? "unknown" : exact === "unknown" ? inferred ?? exact : exact;
   const unsupported: Record<Language, string> = {
     English: "That language is not enabled for this demo clinic. Please choose an available language or request staff.",
     Telugu: "ఈ నమూనా క్లినిక్‌లో ఆ భాష అందుబాటులో లేదు. అందుబాటులో ఉన్న భాషను ఎంచుకోండి లేదా సిబ్బందిని అడగండి.",
@@ -235,7 +236,7 @@ export function submitReceptionInput(call: DemoCall, raw: string, selected: Lang
     (intent === "staff" && !call.settings.handover) || (intent === "callback" && !call.settings.callback)
       ? replies[responseLanguage].unavailable : replies[responseLanguage][intent];
   const next: DemoCall = { ...call, language: responseLanguage, messages: [...call.messages,
-    { speaker: "Caller", language, text }, aiMessage(responseLanguage, reply),
+    { speaker: "Caller", language, text, intent }, aiMessage(responseLanguage, reply),
   ] };
   if (intent === "booking") return { ...next, bookingRequested: true };
   if (intent === "staff") return requestTransfer(next, now);
@@ -256,7 +257,7 @@ export const topicLabels: Record<DemoIntent, string> = {
 export function summarizeReception(call: DemoCall): ReceptionSummary {
   if (call.restoredSummary) return call.restoredSummary;
   const caller = call.messages.filter(message => message.speaker === "Caller");
-  const topics = new Set(caller.map(message => classifyReceptionInput(message.text, message.language)));
+  const topics = new Set(caller.map(message => message.intent ?? classifyReceptionInput(message.text, message.language)));
   if (call.transferRequested) topics.add("staff");
   if (call.status === "callback") topics.add("callback");
   return { topics: [...topics], languages: [...new Set(caller.map(message => message.language))], callerTurns: caller.length };

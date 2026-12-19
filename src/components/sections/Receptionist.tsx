@@ -1,3 +1,4 @@
+import { CloudReception } from "./CloudReception";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Clock, Headset, PhoneCall, PhoneForwarded, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ const modes: Record<RoutingMode, string> = {
 
 function DemoNotice() {
   return <div className="mb-5 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm text-muted-foreground">
-    Simulation · fictional calls with rule-based responses and optional browser speech input and playback. No live AI model or telephone service is connected.
+    Fictional call simulator. Optional AI request matching and cloud speech. No telephone calls are placed.
     Finished-call metadata and fixed enquiry topics are saved in this browser. Active calls, transcripts and settings reset on refresh. Never use real patient information.
   </div>;
 }
@@ -177,8 +178,9 @@ export function ReceptionCallScreen({ staff }: { staff: boolean }) {
           {!staff && pending && <Button asChild variant="link"><SectionLink workspace="operations" section="call-centre">Open staff simulator</SectionLink></Button>}
         </div>}
       </SectionCard>
-      <SectionCard title="Conversation" description="Speak or type a supported fictional request. Responses are rule-based." contentClassName="space-y-3">
-        {active?.status === "ai" && <ReceptionInput key={active.id} callId={active.id} initialLanguage={active.language} allowedLanguages={active.settings.profile.languages} />}
+      <SectionCard title="Conversation" description="Ask about clinic hours, booking, staff assistance or a callback." contentClassName="space-y-3">
+        {active?.status === "ai" && <CloudReception key={"cloud"+active.id} callId={active.id} language={active.language} languages={active.settings.profile.languages} />}
+        {active?.status === "ai" && !audio.cloudCode && <ReceptionInput key={active.id} callId={active.id} initialLanguage={active.language} allowedLanguages={active.settings.profile.languages} />}
         {active?.status === "ai" && active.bookingRequested && !active.bookingId && <div className="rounded-lg border p-3 space-y-3">
           <p className="font-medium">Book requested consultation</p>
           <AppointmentBookingForm key={active.id} staff={staff} profile={active.settings.profile} onBooked={appointment =>
