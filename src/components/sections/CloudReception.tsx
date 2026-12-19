@@ -76,6 +76,8 @@ export function CloudReception({
   }
   async function send(input: string | Blob) {
     const signal = begin();
+    let stage: "recognition" | "understanding" = typeof input === "string" ? "understanding" : "recognition";
+    setNotice(stage === "recognition" ? `Recognizing ${lang} speech…` : "Understanding request…");
     try {
       const request =
         typeof input === "string"
@@ -83,6 +85,8 @@ export function CloudReception({
           : (await voice(audio.cloudCode, lang, input, signal)).text;
       if (!request || signal.aborted) throw new Error();
       setText(request);
+      stage = "understanding";
+      setNotice("Understanding request…");
       const detected = inputLanguage(request, lang);
       const exact = classifyReceptionInput(request, detected);
       // An exact administrative phrase already has a safe deterministic answer.
@@ -105,12 +109,13 @@ export function CloudReception({
         call.id === callId ? submitReceptionInput(call, request, lang, now, intent) : call,
       );
       setText("");
+      setNotice("");
     } catch {
       if (!signal.aborted) {
         setHandsFree(false);
-        setNotice(
-          "Couldn’t process the request. Try typing, check provider credits or restart listening.",
-        );
+        setNotice(stage === "recognition"
+          ? `Couldn’t recognize ${lang} speech. Click Start listening and try again, or type the same question.`
+          : "The request could not be processed. Your text is still in the text box; try sending it again.");
       }
     } finally {
       if (!signal.aborted) setBusy(false);
@@ -179,7 +184,7 @@ export function CloudReception({
         return;
       }
       const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
+      analyser.fftSize = lang === "English" ? 1024 : 4096;
       context.createMediaStreamSource(stream).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);
       rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
@@ -210,7 +215,7 @@ export function CloudReception({
       };
       rec.start();
       setRecording(true);
-      let turn = startSpeechTurn(performance.now());
+      let turn = startSpeechTurn(performance.now(), lang);
       timer = window.setInterval(() => {
         if (!rec || rec.state !== "recording") return;
         analyser.getFloatTimeDomainData(samples);
@@ -389,7 +394,7 @@ export function CloudReception({
         {recording
           ? "Listening… speak, then pause."
           : busy
-            ? "Processing request…"
+            ? notice || "Processing request…"
             : handsFree && audio.speaking
               ? "Receptionist speaking…"
               : notice}

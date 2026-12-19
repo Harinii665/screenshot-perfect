@@ -199,7 +199,24 @@ const phrases: Record<Language, Record<Exclude<DemoIntent, "unknown">, string[]>
     callback: ["मुझे वापस कॉल करें", "कृपया वापस कॉल करें"],
   },
 };
-const normalize = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\p{P}\p{S}]/gu, " ").replace(/\s+/g, " ").trim();
+// ASR produces short utterances, variant spellings, and optional joiners in Indic scripts.
+// Only match complete, allowlisted administrative phrases; never trigger on arbitrary substrings.
+const shortBookingPhrases: Record<Language, string[]> = {
+  English: ["appointment", "an appointment", "book appointment please"],
+  Hindi: ["अपॉइंटमेंट", "अप्वॉइंटमेंट", "अपॉइंट", "अप्वॉइंट", "अपोइंटमेंट", "अपॉइंटमेन्ट",
+    "मुझे अपॉइंटमेंट", "मुझे अप्वॉइंटमेंट", "मुझे अपॉइंट", "मुझे अप्वॉइंट", "मुझे अपोइंटमेंट",
+    "मुझे अप्वॉइंटमेंट चाहिए", "अपॉइंटमेंट चाहिए", "अप्वॉइंटमेंट चाहिए", "appointment", "mujhe appointment", "mujhe appointment chahiye"],
+  Telugu: ["అపాయింట్‌మెంట్", "అపాయింట్", "అపాయింట్మెంట్", "అపాయింట్మెంట్ కావాలి",
+    "నాకు అపాయింట్‌మెంట్", "నాకు అపాయింట్", "నాకు అపాయింట్మెంట్", "నాకు అపాయింట్మెంట్ కావాలి",
+    "అపాయింట్‌మెంట్ కావాలి", "appointment", "naaku appointment", "naku appointment kavali"],
+};
+const shortHoursPhrases: Record<Language, string[]> = {
+  English: ["hospital hours", "clinic timings", "timings", "opening time"],
+  Hindi: ["अस्पताल की टाइमिंग", "अस्पताल का टाइम", "अस्पताल का समय", "हॉस्पिटल की टाइमिंग", "टाइमिंग", "समय", "hospital timings"],
+  Telugu: ["హాస్పిటల్ టైమింగ్", "హాస్పిటల్ టైమింగు", "హాస్పిటల్ టైమ్", "హాస్పిటల్ సమయాలు",
+    "ఆసుపత్రి సమయం", "ఆసుపత్రి సమయాలు", "సమయం", "టైమింగ్స్", "టైమింగ్", "hospital timings"],
+};
+const normalize = (s: string) => s.replace(/[\u200c\u200d]/gu, "").normalize("NFC").toLowerCase().replace(/[\p{P}\p{S}]/gu, " ").replace(/\s+/g, " ").trim();
 export function inputLanguage(text: string, selected: Language): Language {
   const telugu = /[\u0c00-\u0c7f]/u.test(text);
   const hindi = /[\u0900-\u097f]/u.test(text);
@@ -209,6 +226,8 @@ export function inputLanguage(text: string, selected: Language): Language {
 }
 export function classifyReceptionInput(text: string, language: Language): DemoIntent {
   const normalized = normalize(text);
+  if (shortBookingPhrases[language].some(phrase => normalize(phrase) === normalized)) return "booking";
+  if (shortHoursPhrases[language].some(phrase => normalize(phrase) === normalized)) return "hours";
   return (["hours", "staff", "callback", "booking"] as const)
     .find(key => phrases[language][key].some(phrase => normalize(phrase) === normalized)) ?? "unknown";
 }

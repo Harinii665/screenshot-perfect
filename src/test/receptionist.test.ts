@@ -199,3 +199,29 @@ it("uses the configured name and avoids the generic Telugu hospital wording", ()
   expect(greeting).not.toContain("నమూనా");
   expect(hoursReply(defaultClinicProfile, "Telugu")).not.toContain("నమూనా");
 });
+
+
+describe("Short multilingual speech recognition results", () => {
+  it.each(["मुझे अपॉइंटमेंट", "मुझे अप्वॉइंट", "अप्वॉइंटमेंट", "mujhe appointment"])("opens a booking form for Hindi transcript %s", (phrase) => {
+    const result = submitReceptionInput(startCall("1", settings, "busy", 0), phrase, "Hindi", 1000);
+    expect(result.language).toBe("Hindi");
+    expect(result.bookingRequested).toBe(true);
+    expect(result.bookingId).toBeUndefined();
+  });
+  it.each(["నాకు అపాయింట్‌మెంట్", "నాకు అపాయింట్మెంట్ కావాలి", "అపాయింట్", "naaku appointment"])("opens a booking form for Telugu transcript %s", (phrase) => {
+    const result = submitReceptionInput(startCall("1", settings, "busy", 0), phrase, "Telugu", 1000);
+    expect(result.language).toBe("Telugu");
+    expect(result.bookingRequested).toBe(true);
+    expect(result.bookingId).toBeUndefined();
+  });
+  it.each(["హాస్పిటల్ టైమింగ్", "ఆసుపత్రి సమయాలు", "సమయం"])("answers Telugu hours for a brief transcript %s", (phrase) => {
+    const result = submitReceptionInput(startCall("1", settings, "busy", 0), phrase, "Telugu", 1000);
+    expect(result.language).toBe("Telugu");
+    expect(result.messages.at(-1)?.text).toContain("నార్త్‌ఫీల్డ్ ఆసుపత్రి");
+  });
+  it("does not classify cancellation, medical or negative requests as new bookings", () => {
+    for (const [phrase, language] of [["मुझे अपॉइंटमेंट नहीं चाहिए", "Hindi"], ["अपॉइंटमेंट रद्द करना है", "Hindi"], ["నాకు అపాయింట్‌మెంట్ వద్దు", "Telugu"], ["అపాయింట్‌మెంట్ రద్దు చేయండి", "Telugu"], ["appointment cancellation", "English"]] as const) {
+      expect(classifyReceptionInput(phrase, language)).toBe("unknown");
+    }
+  });
+});

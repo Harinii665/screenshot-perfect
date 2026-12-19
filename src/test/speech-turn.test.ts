@@ -12,6 +12,19 @@ describe("hands-free voice turns", () => {
     expect(advanceSpeechTurn(state, 0, 800).decision).toBe("listen");
     expect(advanceSpeechTurn(state, 0, 1280).decision).toBe("send");
   });
+  it.each(["Hindi", "Telugu"] as const)("keeps quiet trailing syllables and a brief mid-sentence pause in %s", (language) => {
+    let state = startSpeechTurn(0, language);
+    for (const time of [80, 160, 240]) state = advanceSpeechTurn(state, 0.011, time).next;
+    expect(advanceSpeechTurn(state, 0, 1200).decision).toBe("listen");
+    state = advanceSpeechTurn(state, 0.007, 1320).next;
+    expect(advanceSpeechTurn(state, 0, 2500).decision).toBe("listen");
+    expect(advanceSpeechTurn(state, 0, 2680).decision).toBe("send");
+  });
+  it("allows extra initial speaking time for Telugu and Hindi without sending silence", () => {
+    const turn = startSpeechTurn(0, "Telugu");
+    expect(advanceSpeechTurn(turn, 0, 8000).decision).toBe("listen");
+    expect(advanceSpeechTurn(turn, 0, 10000).decision).toBe("idle");
+  });
   it("limits long phrases to the existing 12 second maximum", () => {
     let state = startSpeechTurn(0);
     for (const time of [80, 160, 240]) state = advanceSpeechTurn(state, 0.03, time).next;
