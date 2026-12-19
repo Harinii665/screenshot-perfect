@@ -9,6 +9,8 @@ const locales: Record<Language, string> = {
 export interface ReceptionAudio {
   cloudCode: string;
   setCloudCode: (code:string)=>void;
+  speaking: boolean;
+  finishedMessage: DemoCall["messages"][number] | null;
   enabled: boolean;
   notice: string;
   setEnabled: (enabled: boolean) => void;
@@ -25,6 +27,8 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
   useEffect(() => { voiceCache.current.clear(); }, [cloudCode, active?.id]);
   const pending=useRef<AbortController|null>(null);
   useEffect(()=>{if(active?.status!=="ai")setCloudCode("");},[active?.status]);
+  const [speaking,setSpeaking] = useState(false);
+  const [finishedMessage,setFinishedMessage] = useState<DemoCall["messages"][number] | null>(null);
   const [enabled, setEnabledState] = useState(true);
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
@@ -33,6 +37,7 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const stopSpeech = useCallback(() => {
     speechGeneration.current += 1;
+    setSpeaking(false);
     pending.current?.abort();
     cloudAudio.current?.pause();
     cloudAudio.current=null;
@@ -115,6 +120,13 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
   const speak = useCallback(async (message: DemoCall["messages"][number]) => {
     stopSpeech();
     setNotice("");
+    setSpeaking(true);
+    const generation = speechGeneration.current;
+    const complete = () => {
+      if (generation !== speechGeneration.current) return;
+      setSpeaking(false);
+      setFinishedMessage(message);
+    };
     if(cloudCode){
       const task=new AbortController();
       pending.current=task;
@@ -137,7 +149,13 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
         setNotice("");
         const player=new Audio("data:audio/wav;base64,"+wav);
         cloudAudio.current=player;
+        player.onended=complete;
         await player.play();
+        player.onerror=()=> {
+          if(generation !== speechGeneration.current) return;
+          setNotice("Voice playback failed. Read the reply or replay it.");
+          complete();
+        };
         return;
       }catch{
         if(task.signal.aborted)return;
@@ -146,6 +164,7 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     }
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
       setNotice("Speech playback is not supported in this browser.");
+      complete();
       return;
     }
     const locale = locales[message.language];
@@ -154,6 +173,7 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
       voices.find(v => v.lang.toLowerCase().split("-")[0] === locale.split("-")[0]);
     if (!voice && message.language !== "English") {
       setNotice(`No ${message.language} voice is available. Install or enable a matching system/browser voice, then replay.`);
+      complete();
       return;
     }
     const utterance = new SpeechSynthesisUtterance(message.text);
@@ -161,12 +181,13 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     if (voice) utterance.voice = voice;
     utterance.rate = 0.95;
     utterance.volume = 0.85;
-    const generation = speechGeneration.current;
     utterance.onerror = () => {
       if (generation === speechGeneration.current) setNotice(`${message.language} speech could not play. Check sound permissions or replay.`);
+      complete();
     };
     utterance.onend = () => {
       if (generation === speechGeneration.current) utteranceRef.current = null;
+      complete();
     };
     utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
@@ -190,5 +211,5 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     unlock();
     speak(latestMessage);
   };
-  return { cloudCode,setCloudCode,enabled, notice, setEnabled, unlock, replay, stopSpeech };
+  return { cloudCode,setCloudCode,speaking,finishedMessage,enabled, notice, setEnabled, unlock, replay, stopSpeech };
 }

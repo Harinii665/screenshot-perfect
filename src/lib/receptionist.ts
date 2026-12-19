@@ -76,9 +76,9 @@ export function greetingFor(profile: ClinicProfile, language: Language): string 
   const custom = profile.greetings[language].trim();
   if (custom) return custom.replaceAll("{clinic}", localized);
   return {
-    English: `Hello! Thank you for calling ${localized}. I'm Sevanya, your virtual demo receptionist. How may I assist you today?`,
-    Telugu: `నమస్కారం! ${localized}కు ఫోన్ చేసినందుకు ధన్యవాదాలు. నేను సేవన్య, మీ వర్చువల్ నమూనా రిసెప్షనిస్ట్‌ని. మీకు ఎలా సహాయపడగలను?`,
-    Hindi: `नमस्कार! ${localized} में कॉल करने के लिए धन्यवाद। मैं सेवान्या, आपकी डेमो वर्चुअल रिसेप्शनिस्ट हूँ। मैं आपकी कैसे मदद कर सकती हूँ?`,
+    English: `Hello! Thank you for calling ${localized}. I'm Sevanya, your virtual receptionist. How may I assist you?`,
+    Telugu: `నమస్కారం! ${localized}కు ఫోన్ చేసినందుకు ధన్యవాదాలు. నేను సేవన్య, మీ వర్చువల్ రిసెప్షనిస్ట్‌ని. మీకు ఎలా సహాయపడగలను?`,
+    Hindi: `नमस्कार! ${localized} में कॉल करने के लिए धन्यवाद। मैं सेवान्या, आपकी वर्चुअल रिसेप्शनिस्ट हूँ। मैं आपकी कैसे मदद कर सकती हूँ?`,
   }[language];
 }
 const dayNames: Record<Language, readonly string[]> = {
@@ -221,11 +221,11 @@ const replies: Record<Language, Record<"staff" | "callback" | "booking" | "unava
     unknown: "I can only demonstrate opening hours, demo appointment booking, staff transfer and callback requests. For anything else, please contact the clinic directly.",
   },
   Telugu: {
-    booking: "నమూనా అపాయింట్‌మెంట్ కోసం వైద్యుడిని, తేదీని, సమయాన్ని ఎంచుకుని బుకింగ్‌ను నిర్ధారించండి.",
-    staff: "నమూనా రిసెప్షనిస్ట్‌కు కాల్ బదిలీ చేయడానికి ప్రయత్నిస్తాను.",
-    callback: "ఈ నమూనా సెషన్‌లో తిరిగి కాల్ చేయాలనే అభ్యర్థన నమోదు చేయబడింది.",
-    unavailable: "ఈ నమూనా క్లినిక్ సెట్టింగుల్లో ఆ ఎంపిక అందుబాటులో లేదు.",
-    unknown: "ఈ నమూనాలో క్లినిక్ సమయాలు, నమూనా అపాయింట్‌మెంట్లు, సిబ్బందికి బదిలీ, తిరిగి కాల్ అభ్యర్థనలు మాత్రమే చూపగలను. ఇతర విషయాలకు క్లినిక్‌ను నేరుగా సంప్రదించండి.",
+    booking: "డెమో అపాయింట్‌మెంట్ కోసం వైద్యుడిని, తేదీని, సమయాన్ని ఎంచుకుని బుకింగ్‌ను నిర్ధారించండి.",
+    staff: "డెమో రిసెప్షనిస్ట్‌కు కాల్ బదిలీ చేయడానికి ప్రయత్నిస్తాను.",
+    callback: "ఈ డెమో సెషన్‌లో తిరిగి కాల్ చేయాలనే అభ్యర్థన నమోదు చేయబడింది.",
+    unavailable: "ఈ డెమో క్లినిక్ సెట్టింగుల్లో ఆ ఎంపిక అందుబాటులో లేదు.",
+    unknown: "ఈ డెమోలో క్లినిక్ సమయాలు, డెమో అపాయింట్‌మెంట్లు, సిబ్బందికి బదిలీ, తిరిగి కాల్ అభ్యర్థనలు మాత్రమే చూపగలను. ఇతర విషయాలకు క్లినిక్‌ను నేరుగా సంప్రదించండి.",
   },
   Hindi: {
     booking: "डेमो अपॉइंटमेंट के लिए डॉक्टर, तारीख और समय चुनकर बुकिंग की पुष्टि करें।",
@@ -246,7 +246,7 @@ export function submitReceptionInput(call: DemoCall, raw: string, selected: Lang
   const intent = !allowed ? "unknown" : exact === "unknown" ? inferred ?? exact : exact;
   const unsupported: Record<Language, string> = {
     English: "That language is not enabled for this demo clinic. Please choose an available language or request staff.",
-    Telugu: "ఈ నమూనా క్లినిక్‌లో ఆ భాష అందుబాటులో లేదు. అందుబాటులో ఉన్న భాషను ఎంచుకోండి లేదా సిబ్బందిని అడగండి.",
+    Telugu: "ఈ డెమో క్లినిక్‌లో ఆ భాష అందుబాటులో లేదు. అందుబాటులో ఉన్న భాషను ఎంచుకోండి లేదా సిబ్బందిని అడగండి.",
     Hindi: "इस डेमो क्लिनिक में वह भाषा उपलब्ध नहीं है। उपलब्ध भाषा चुनें या स्टाफ से संपर्क करें।",
   };
   const reply = !allowed ? unsupported[responseLanguage] : intent === "hours" ? hoursReply(call.settings.profile, responseLanguage) :
@@ -335,7 +335,7 @@ export function recordDemoBooking(call: DemoCall, appointmentId: string, date: s
   if (call.status !== "ai" || !call.bookingRequested || call.bookingId) return call;
   const text = {
     English: `Your fictional appointment ${appointmentId} is scheduled for ${date} at ${time}. It is visible in the demo appointments workspace.`,
-    Telugu: `మీ నమూనా అపాయింట్‌మెంట్ ${appointmentId}, ${date} తేదీన ${time} సమయానికి నమోదు చేయబడింది.`,
+    Telugu: `మీ డెమో అపాయింట్‌మెంట్ ${appointmentId}, ${date} తేదీన ${time} సమయానికి నమోదు చేయబడింది.`,
     Hindi: `आपका डेमो अपॉइंटमेंट ${appointmentId}, ${date} को ${time} बजे दर्ज हो गया है।`,
   }[call.language];
   return { ...call, bookingId: appointmentId, messages: [...call.messages, aiMessage(call.language, text)] };

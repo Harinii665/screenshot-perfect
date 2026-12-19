@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReception } from "@/lib/receptionist-store";
-import { classifyReceptionInput, inputLanguage, submitReceptionInput, type Language } from "@/lib/receptionist";
+import {
+  classifyReceptionInput,
+  inputLanguage,
+  submitReceptionInput,
+  type Language,
+} from "@/lib/receptionist";
 import { voice } from "@/lib/voice-client";
+import {
+  advanceSpeechTurn,
+  startSpeechTurn,
+  signalLevel,
+  SPEECH_FRAME_MS,
+} from "@/lib/speech-turn";
 
 export function CloudReception({
   language,
@@ -13,27 +24,24 @@ export function CloudReception({
   languages: Language[];
   callId: string;
 }) {
-  const { audio, update } = useReception();
+  const { audio, update, active } = useReception();
   const [lang, setLang] = useState(language);
   const [code, setCode] = useState("");
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
   const current = useRef<AbortController | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const captureCleanup = useRef<(() => void) | null>(null);
+  const recordRef = useRef<() => void>(() => {});
   const enabled = !!audio.cloudCode;
   const locked = busy || recording;
   useEffect(
     () => () => {
       current.current?.abort();
-      clearTimeout(timer.current);
-      const rec = recorder.current;
-      if (rec) {
-        rec.onstop = null;
-        rec.stream.getTracks().forEach((t) => t.stop());
-      }
+      captureCleanup.current?.();
     },
     [],
   );
@@ -79,9 +87,18 @@ export function CloudReception({
       const exact = classifyReceptionInput(request, detected);
       // An exact administrative phrase already has a safe deterministic answer.
       // Only ask the model about other phrasings, in an enabled language.
-      const intent = !languages.includes(detected) ? "unknown" :
-        exact !== "unknown" ? exact :
-        (await voice(audio.cloudCode, detected, { action: "understand", text: request }, signal)).intent;
+      const intent = !languages.includes(detected)
+        ? "unknown"
+        : exact !== "unknown"
+          ? exact
+          : (
+              await voice(
+                audio.cloudCode,
+                detected,
+                { action: "understand", text: request },
+                signal,
+              )
+            ).intent;
       if (signal.aborted) return;
       if (!intent) throw new Error();
       update((call, now) =>
@@ -89,67 +106,176 @@ export function CloudReception({
       );
       setText("");
     } catch {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        setHandsFree(false);
         setNotice(
-          "Couldn’t process the request. Try typing, check provider credits or switch to the browser demo.",
+          "Couldn’t process the request. Try typing, check provider credits or restart listening.",
         );
+      }
     } finally {
       if (!signal.aborted) setBusy(false);
     }
   }
-  async function record() {
-    if (recording) {
-      if (recorder.current?.state === "recording") recorder.current.stop();
-      return;
+  function pauseListening() {
+    setHandsFree(false);
+    if (captureCleanup.current) {
+      current.current?.abort();
+      captureCleanup.current();
+      captureCleanup.current = null;
+      setRecording(false);
+      setBusy(false);
     }
+    setNotice("Microphone paused.");
+  }
+
+  async function record() {
+    if (captureCleanup.current) return;
     const signal = begin();
     let stream: MediaStream | undefined;
+    let context: AudioContext | undefined;
+    let rec: MediaRecorder | undefined;
+    let timer: number | undefined;
+    let stopReason: "send" | "idle" | "error" = "send";
+    const release = () => {
+      window.clearInterval(timer);
+      if (rec) {
+        rec.onstop = null;
+        rec.ondataavailable = null;
+        rec.onerror = null;
+        if (rec.state !== "inactive") rec.stop();
+      }
+      stream?.getTracks().forEach((t) => t.stop());
+      if (context && context.state !== "closed") void context.close().catch(() => {});
+      if (recorder.current === rec) recorder.current = null;
+    };
+    captureCleanup.current = release;
     try {
       const mime = ["audio/webm", "audio/mp4", "audio/ogg"].find((x) =>
         MediaRecorder.isTypeSupported(x),
       );
       if (!mime) throw new Error();
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       if (signal.aborted) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-      const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
+      context = new AudioContext();
+      // A blocked audio context must not leave the microphone open indefinitely.
+      let resumeTimer: number | undefined;
+      try {
+        await Promise.race([
+          context.resume(),
+          new Promise<never>((_, reject) => {
+            resumeTimer = window.setTimeout(() => reject(new Error("Audio blocked")), 2500);
+          }),
+        ]);
+      } finally {
+        window.clearTimeout(resumeTimer);
+      }
+      if (signal.aborted) {
+        release();
+        return;
+      }
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
       recorder.current = rec;
       const parts: Blob[] = [];
-      rec.ondataavailable = (e) => parts.push(e.data);
+      rec.ondataavailable = (event) => {
+        if (event.data.size) parts.push(event.data);
+      };
       rec.onerror = () => {
-        if (signal.aborted) return;
-        parts.length = 0;
-        rec.ondataavailable = null;
+        stopReason = "error";
+        if (rec && rec.state !== "inactive") rec.stop();
       };
       rec.onstop = () => {
-        clearTimeout(timer.current);
-        rec.stream.getTracks().forEach((t) => t.stop());
+        release();
         if (signal.aborted) return;
-        recorder.current = null;
+        captureCleanup.current = null;
         setRecording(false);
-        const clip = new Blob(parts, { type: mime });
-        if (clip.size) void send(clip);
-        else setNotice("No audio captured. Please type instead.");
+        if (stopReason === "send" && parts.length) {
+          void send(new Blob(parts, { type: mime }));
+        } else {
+          setHandsFree(false);
+          setNotice(
+            stopReason === "idle"
+              ? "No speech heard. Click Start listening to continue."
+              : "No audio captured. Try again or type your request.",
+          );
+        }
       };
       rec.start();
       setRecording(true);
-      timer.current = window.setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, 12000);
+      let turn = startSpeechTurn(performance.now());
+      timer = window.setInterval(() => {
+        if (!rec || rec.state !== "recording") return;
+        analyser.getFloatTimeDomainData(samples);
+        const step = advanceSpeechTurn(turn, signalLevel(samples), performance.now());
+        turn = step.next;
+        if (step.decision !== "listen") {
+          stopReason = step.decision;
+          rec.stop();
+        }
+      }, SPEECH_FRAME_MS);
     } catch {
-      stream?.getTracks().forEach((t) => t.stop());
-      if (!signal.aborted) setNotice("Check microphone permissions or type your request.");
+      release();
+      if (!signal.aborted) {
+        captureCleanup.current = null;
+        setHandsFree(false);
+        setNotice("Check your microphone permission or type a request instead.");
+      }
     } finally {
       if (!signal.aborted) setBusy(false);
     }
   }
+  useEffect(() => {
+    recordRef.current = () => void record();
+  });
+  const pauseRef = useRef(() => {});
+  useEffect(() => {
+    pauseRef.current = pauseListening;
+  });
+  useEffect(() => {
+    if (!handsFree) return;
+    const onVisibility = () => {
+      if (document.hidden) pauseRef.current();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [handsFree]);
+  useEffect(() => {
+    // Sound may be re-enabled while listening; discard that turn rather
+    // than transcribing the receptionist’s own reply.
+    if (recording && audio.speaking) pauseRef.current();
+  }, [recording, audio.speaking]);
+  const latest = active?.messages.at(-1);
+  useEffect(() => {
+    if (!enabled || !handsFree || busy || recording || audio.speaking || document.hidden) return;
+    // Never capture the receptionist's own voice. Wait for the newest reply
+    // to finish (or for the user to mute playback) before the next turn.
+    if (audio.enabled && latest?.speaker === "AI" && latest !== audio.finishedMessage) return;
+    const timer = window.setTimeout(() => recordRef.current(), 240);
+    return () => window.clearTimeout(timer);
+  }, [
+    enabled,
+    handsFree,
+    busy,
+    recording,
+    audio.speaking,
+    audio.enabled,
+    audio.finishedMessage,
+    latest,
+  ]);
   return (
     <div className="space-y-3 rounded-lg border bg-accent/30 p-3">
       <p className="font-semibold">{enabled ? "AI voice active" : "Try AI voice"}</p>
       <p className="text-xs text-muted-foreground">
-        Fictional requests only. Sarvam processes audio and reads replies. Sevanya handles common requests directly and uses Groq for other phrasings. No medical advice.
+        Fictional requests only. Sarvam processes audio and reads replies. Sevanya handles common
+        requests directly and uses Groq for other phrasings. No medical advice.
       </p>
       {!enabled ? (
         <form
@@ -178,7 +304,7 @@ export function CloudReception({
             className="rounded border bg-background p-2"
             aria-label="AI language"
             value={lang}
-            disabled={locked}
+            disabled={locked || handsFree}
             onChange={(e) => setLang(e.target.value as Language)}
           >
             {languages.map((l) => (
@@ -186,38 +312,61 @@ export function CloudReception({
             ))}
           </select>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy} onClick={() => void record()}>
-              {recording ? "Stop and send" : "Speak"}
+            <Button
+              size="sm"
+              variant={handsFree ? "outline" : "default"}
+              onClick={() => {
+                if (handsFree) pauseListening();
+                else {
+                  audio.unlock();
+                  setHandsFree(true);
+                  setNotice("Listening will start after the reply finishes.");
+                }
+              }}
+            >
+              {handsFree ? "Pause microphone" : "Start listening"}
             </Button>
+            {recording && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (recorder.current?.state === "recording") recorder.current.stop();
+                }}
+              >
+                Send now
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
-              disabled={locked || !audio.enabled}
+              disabled={locked || handsFree || !audio.enabled}
               onClick={audio.replay}
             >
               Replay
             </Button>
           </div>
           <p className="text-xs">
-            Tap Speak, then Stop and send. Recording sends automatically after 12 seconds.
+            Start listening once. Pause briefly after speaking to send your request. The microphone
+            resumes after the reply. Pause microphone at any time.
           </p>
           <form
             className="space-y-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!locked && text.trim()) void send(text);
+              if (!locked && !handsFree && text.trim()) void send(text);
             }}
           >
             <textarea
               aria-label="Fictional request"
               placeholder="Or type a request"
               className="w-full rounded border bg-background p-2"
-              disabled={locked}
+              disabled={locked || handsFree}
               maxLength={300}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            <Button size="sm" disabled={locked || !text.trim()}>
+            <Button size="sm" disabled={locked || handsFree || !text.trim()}>
               Send request
             </Button>
           </form>
@@ -226,6 +375,7 @@ export function CloudReception({
             variant="outline"
             disabled={locked}
             onClick={() => {
+              pauseListening();
               audio.setCloudCode("");
               setNotice("");
               setText("");
@@ -236,7 +386,13 @@ export function CloudReception({
         </>
       )}
       <p role="status" className="text-sm">
-        {busy ? "Working…" : recording ? "Recording…" : notice}
+        {recording
+          ? "Listening… speak, then pause."
+          : busy
+            ? "Processing request…"
+            : handsFree && audio.speaking
+              ? "Receptionist speaking…"
+              : notice}
       </p>
     </div>
   );

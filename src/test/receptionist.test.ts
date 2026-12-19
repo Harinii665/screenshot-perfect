@@ -192,3 +192,10 @@ describe("Multilingual hours and quick replies", () => {
     expect(classifyReceptionInput("Can you diagnose my headache?", "English")).toBe("unknown");
   });
 });
+
+it("uses the configured name and avoids the generic Telugu hospital wording", () => {
+  const greeting = greetingFor(defaultClinicProfile, "Telugu");
+  expect(greeting).toContain("నార్త్‌ఫీల్డ్ ఆసుపత్రి");
+  expect(greeting).not.toContain("నమూనా");
+  expect(hoursReply(defaultClinicProfile, "Telugu")).not.toContain("నమూనా");
+});
