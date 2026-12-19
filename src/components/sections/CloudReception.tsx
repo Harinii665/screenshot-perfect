@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReception } from "@/lib/receptionist-store";
-import { submitReceptionInput, type Language } from "@/lib/receptionist";
+import { classifyReceptionInput, inputLanguage, submitReceptionInput, type Language } from "@/lib/receptionist";
 import { voice } from "@/lib/voice-client";
 
 export function CloudReception({
@@ -75,12 +75,13 @@ export function CloudReception({
           : (await voice(audio.cloudCode, lang, input, signal)).text;
       if (!request || signal.aborted) throw new Error();
       setText(request);
-      const { intent } = await voice(
-        audio.cloudCode,
-        lang,
-        { action: "understand", text: request },
-        signal,
-      );
+      const detected = inputLanguage(request, lang);
+      const exact = classifyReceptionInput(request, detected);
+      // An exact administrative phrase already has a safe deterministic answer.
+      // Only ask the model about other phrasings, in an enabled language.
+      const intent = !languages.includes(detected) ? "unknown" :
+        exact !== "unknown" ? exact :
+        (await voice(audio.cloudCode, detected, { action: "understand", text: request }, signal)).intent;
       if (signal.aborted) return;
       if (!intent) throw new Error();
       update((call, now) =>
@@ -148,8 +149,7 @@ export function CloudReception({
     <div className="space-y-3 rounded-lg border bg-accent/30 p-3">
       <p className="font-semibold">{enabled ? "AI voice active" : "Try AI voice"}</p>
       <p className="text-xs text-muted-foreground">
-        Fictional requests only. Sarvam processes audio and reads replies. Groq matches requests to
-        clinic hours, bookings, staff or callbacks. No medical advice.
+        Fictional requests only. Sarvam processes audio and reads replies. Sevanya handles common requests directly and uses Groq for other phrasings. No medical advice.
       </p>
       {!enabled ? (
         <form

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, endCall, summarizeReception, encodeReceptionHistory, decodeReceptionHistory, nextReceptionCallId, tickCall, defaultClinicProfile, validClinicProfile, clinicIsOpen, greetingFor, hoursReply } from "../lib/receptionist";
+import { answerCall, defaultReceptionSettings as settings, requestCallback, requestTransfer, sampleConversation, submitReceptionInput, startCall, endCall, summarizeReception, encodeReceptionHistory, decodeReceptionHistory, nextReceptionCallId, tickCall, defaultClinicProfile, validClinicProfile, clinicIsOpen, greetingFor, hoursReply, classifyReceptionInput, inputLanguage } from "../lib/receptionist";
 
 describe("Receptionist routing", () => {
   it("adds one greeting after takeover, never before it", () => {
@@ -166,5 +166,29 @@ describe("Clinic-specific receptionist configuration", () => {
     profile.greetings.English = "Changed";
     expect(tickCall(call,25000).messages[0]?.text).toContain("First demo clinic");
     expect(call.settings.profile.days).not.toContain(0);
+  });
+});
+
+
+describe("Multilingual hours and quick replies", () => {
+  it("speaks the configured hospital name in every language", () => {
+    expect(hoursReply(defaultClinicProfile, "Telugu")).toContain("నార్త్‌ఫీల్డ్ ఆసుపత్రి");
+    expect(hoursReply(defaultClinicProfile, "Hindi")).toContain("नॉर्थफील्ड अस्पताल");
+    expect(hoursReply(defaultClinicProfile, "English")).toContain("Northfield Hospital");
+    expect(hoursReply({...defaultClinicProfile, name:"Lotus Clinic"}, "Telugu")).toContain("Lotus Clinic");
+    expect(hoursReply({...defaultClinicProfile, name:"Lotus Clinic"}, "Hindi")).toContain("Lotus Clinic");
+  });
+  it("groups consecutive days without implying service on a closed day", () => {
+    expect(hoursReply(defaultClinicProfile, "Telugu")).toContain("సోమవారం నుంచి శుక్రవారం వరకు");
+    expect(hoursReply({...defaultClinicProfile, days:[1,3]}, "English")).toContain("Monday, Wednesday");
+    expect(hoursReply(defaultClinicProfile, "Telugu")).toContain("సాయంత్రం 5 గంటల");
+  });
+  it("handles common hospital hours questions immediately in three languages", () => {
+    expect(classifyReceptionInput("What are the hospital timings?", "English")).toBe("hours");
+    expect(classifyReceptionInput("హాస్పిటల్ టైమింగ్స్ ఏంటి?", "Telugu")).toBe("hours");
+    expect(classifyReceptionInput("మీ క్లినిక్ యొక్క సమయాలు తెలుపుము.", inputLanguage("మీ క్లినిక్ యొక్క సమయాలు తెలుపుము.", "English"))).toBe("hours");
+    expect(classifyReceptionInput("अस्पताल का समय क्या है?", "Hindi")).toBe("hours");
+    expect(classifyReceptionInput("Do not book an appointment", "English")).toBe("unknown");
+    expect(classifyReceptionInput("Can you diagnose my headache?", "English")).toBe("unknown");
   });
 });

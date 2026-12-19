@@ -21,6 +21,8 @@ export interface ReceptionAudio {
 export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio {
   const [cloudCode,setCloudCode]=useState("");
   const cloudAudio=useRef<HTMLAudioElement|null>(null);
+  const voiceCache = useRef(new Map<string, string>());
+  useEffect(() => { voiceCache.current.clear(); }, [cloudCode, active?.id]);
   const pending=useRef<AbortController|null>(null);
   useEffect(()=>{if(active?.status!=="ai")setCloudCode("");},[active?.status]);
   const [enabled, setEnabledState] = useState(true);
@@ -117,9 +119,22 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
       const task=new AbortController();
       pending.current=task;
       try{
-        const {wav}=await cloudVoice(cloudCode,message.language,{action:"speak",text:message.text},task.signal);
+        const key = JSON.stringify([message.language, message.text]);
+        let wav = voiceCache.current.get(key);
+        if (!wav) {
+          setNotice("Preparing voice response…");
+          wav = (await cloudVoice(cloudCode,message.language,{action:"speak",text:message.text},task.signal)).wav;
+          if(task.signal.aborted)return;
+          if(!wav)throw new Error();
+          // Temporary, bounded in-memory cache. Clears when the call/code changes.
+          if(voiceCache.current.size >= 8) {
+            const first = voiceCache.current.keys().next().value;
+            if(first) voiceCache.current.delete(first);
+          }
+          voiceCache.current.set(key, wav);
+        }
         if(task.signal.aborted)return;
-        if(!wav)throw new Error();
+        setNotice("");
         const player=new Audio("data:audio/wav;base64,"+wav);
         cloudAudio.current=player;
         await player.play();

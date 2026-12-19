@@ -66,12 +66,15 @@ export interface DemoCall {
 }
 export const terminal = (status: CallStatus) => ["callback", "completed", "missed"].includes(status);
 
-export function greetingFor(profile: ClinicProfile, language: Language): string {
+function localizedClinicName(profile: ClinicProfile, language: Language): string {
   const name = profile.name.trim();
-  const custom = profile.greetings[language].trim();
-  if (custom) return custom.replaceAll("{clinic}", name);
-  const localized = name === "Northfield Hospital" && language !== "English"
+  return name === "Northfield Hospital" && language !== "English"
     ? language === "Telugu" ? "నార్త్‌ఫీల్డ్ ఆసుపత్రి" : "नॉर्थफील्ड अस्पताल" : name;
+}
+export function greetingFor(profile: ClinicProfile, language: Language): string {
+  const localized = localizedClinicName(profile, language);
+  const custom = profile.greetings[language].trim();
+  if (custom) return custom.replaceAll("{clinic}", localized);
   return {
     English: `Hello! Thank you for calling ${localized}. I'm Sevanya, your virtual demo receptionist. How may I assist you today?`,
     Telugu: `నమస్కారం! ${localized}కు ఫోన్ చేసినందుకు ధన్యవాదాలు. నేను సేవన్య, మీ వర్చువల్ నమూనా రిసెప్షనిస్ట్‌ని. మీకు ఎలా సహాయపడగలను?`,
@@ -88,12 +91,26 @@ function englishHour(time: string): string {
   const h = hour ?? 0;
   return `${h % 12 || 12}${minute ? ":" + String(minute).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`;
 }
+function localHour(time: string, language: "Telugu" | "Hindi"): string {
+  const [hour, minute] = time.split(":").map(Number);
+  const h = hour ?? 0;
+  const clock = String(h % 12 || 12) + (minute ? ":" + String(minute).padStart(2, "0") : "");
+  const period = h < 12 ? (language === "Telugu" ? "ఉదయం" : "सुबह")
+    : h < 16 ? (language === "Telugu" ? "మధ్యాహ్నం" : "दोपहर")
+    : h < 20 ? (language === "Telugu" ? "సాయంత్రం" : "शाम")
+    : (language === "Telugu" ? "రాత్రి" : "रात");
+  return language === "Telugu" ? period + " " + clock + " గంటల" : period + " " + clock + " बजे";
+}
 export function hoursReply(profile: ClinicProfile, language: Language): string {
-  const days = [...new Set(profile.days)].sort((a, b) => a - b).map(day => dayNames[language][day]).join(", ");
+  const name = localizedClinicName(profile, language);
+  const indices = [...new Set(profile.days)].sort((a, b) => a - b);
+  const names = indices.map(day => dayNames[language][day]);
+  const consecutive = indices.length >= 3 && indices.every((day, i) => i === 0 || day === (indices[i-1] ?? -2) + 1);
+  const days = consecutive ? names[0] + ({English: " to ", Telugu: " నుంచి ", Hindi: " से "}[language]) + names.at(-1) : names.join(", ");
   return {
     English: `${profile.name} demo reception is open ${englishHour(profile.opens)} to ${englishHour(profile.closes)} on ${days}.`,
-    Telugu: `మా నమూనా ఆసుపత్రి ${days} రోజుల్లో ${profile.opens} నుంచి ${profile.closes} వరకు తెరిచి ఉంటుంది.`,
-    Hindi: `हमारा डेमो अस्पताल ${days} को ${profile.opens} से ${profile.closes} तक खुला रहता है।`,
+    Telugu: `${name} రిసెప్షన్ ${days}${consecutive ? " వరకు" : " రోజుల్లో"}, ${localHour(profile.opens, "Telugu")} నుంచి ${localHour(profile.closes, "Telugu")} వరకు తెరిచి ఉంటుంది.`,
+    Hindi: `${name} का रिसेप्शन ${days}${consecutive ? " तक" : " को"}, ${localHour(profile.opens, "Hindi")} से ${localHour(profile.closes, "Hindi")} तक खुला रहता है।`,
   }[language];
 }
 const resumeMessages: Record<Language, string> = {
@@ -164,19 +181,19 @@ export function sampleConversation(call: DemoCall, language: Language): DemoCall
 export type DemoIntent = "hours" | "staff" | "callback" | "booking" | "unknown";
 const phrases: Record<Language, Record<Exclude<DemoIntent, "unknown">, string[]>> = {
   English: {
-    hours: ["what are the clinic opening hours", "what are your opening hours", "when is the clinic open", "opening hours", "clinic opening hours", "when does the clinic open"],
+    hours: ["what are the clinic opening hours", "what are your opening hours", "when is the clinic open", "opening hours", "clinic opening hours", "when does the clinic open", "what are the hospital timings", "hospital timings", "what are your timings", "what time does the hospital open", "what are the clinic timings"],
     staff: ["i want to speak to a human", "i want to speak to staff", "please connect me to staff", "talk to a human", "speak to a human", "speak to staff", "connect me to staff", "request staff", "transfer me to a receptionist", "can i speak to a receptionist"],
     booking: ["i want to book an appointment", "book an appointment", "book appointment", "i need an appointment", "schedule an appointment"],
     callback: ["request callback", "please call me back", "call me back", "i want a callback"],
   },
   Telugu: {
-    hours: ["క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది", "క్లినిక్ ఎప్పుడు తెరుస్తారు", "క్లినిక్ సమయాలు"],
+    hours: ["క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది", "క్లినిక్ ఎప్పుడు తెరుస్తారు", "క్లినిక్ సమయాలు", "హాస్పిటల్ టైమింగ్స్ ఏంటి", "హాస్పిటల్ టైమింగ్స్ ఏమిటి", "హాస్పిటల్ టైమింగ్స్", "హాస్పిటల్ సమయాలు ఏంటి", "ఆసుపత్రి సమయాలు ఏమిటి", "మీ క్లినిక్ యొక్క సమయాలు తెలుపుము", "మీ క్లినిక్ యొక్క సమయాలు తెలపండి", "మీ క్లినిక్ సమయాలు చెప్పండి"],
     staff: ["సిబ్బందితో మాట్లాడాలి", "సిబ్బందితో మాట్లాడాలనుకుంటున్నాను", "రిసెప్షనిస్ట్‌తో మాట్లాడాలి"],
     booking: ["నాకు అపాయింట్‌మెంట్ కావాలి", "అపాయింట్‌మెంట్ బుక్ చేయాలి", "అపాయింట్‌మెంట్ బుక్ చేయండి"],
     callback: ["నాకు తిరిగి కాల్ చేయండి", "తిరిగి కాల్ చేయండి"],
   },
   Hindi: {
-    hours: ["क्लिनिक कब खुलता है", "क्लिनिक का समय क्या है", "क्लिनिक के खुलने का समय"],
+    hours: ["क्लिनिक कब खुलता है", "क्लिनिक का समय क्या है", "क्लिनिक के खुलने का समय", "अस्पताल का समय क्या है", "अस्पताल कब खुलता है", "अस्पताल की टाइमिंग क्या है"],
     staff: ["मुझे स्टाफ से बात करनी है", "मुझे रिसेप्शनिस्ट से बात करनी है", "कृपया स्टाफ से बात करवाइए"],
     booking: ["मुझे अपॉइंटमेंट बुक करना है", "अपॉइंटमेंट बुक करें", "मुझे अपॉइंटमेंट चाहिए"],
     callback: ["मुझे वापस कॉल करें", "कृपया वापस कॉल करें"],
@@ -190,7 +207,7 @@ export function inputLanguage(text: string, selected: Language): Language {
   if (hindi && !telugu) return "Hindi";
   return selected;
 }
-function classifyReceptionInput(text: string, language: Language): DemoIntent {
+export function classifyReceptionInput(text: string, language: Language): DemoIntent {
   const normalized = normalize(text);
   return (["hours", "staff", "callback", "booking"] as const)
     .find(key => phrases[language][key].some(phrase => normalize(phrase) === normalized)) ?? "unknown";
