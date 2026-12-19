@@ -77,9 +77,11 @@ export async function voiceRequest(req: Request) {
       "https://api.groq.com/openai/v1/chat/completions",
       { ...json, Authorization: "Bearer " + groq },
       JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: "qwen/qwen3.8-27b",
+        reasoning_effort: "none",
+        reasoning_format: "hidden",
         temperature: 0,
-        max_completion_tokens: 48,
+        max_completion_tokens: 128,
         response_format: { type: "json_object" },
         messages: [
           {
