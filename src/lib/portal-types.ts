@@ -1,0 +1,45 @@
+import type { Database } from "@/integrations/supabase/types";
+
+export type AppRole = Database["public"]["Enums"]["app_role"];
+
+export const ROLE_WORKSPACE: Record<AppRole, string> = {
+  patient: "Patient Portal",
+  doctor: "Clinical Workspace",
+  operations_staff: "Operations Workspace",
+  management: "Management Console",
+  administrator: "Administration Console",
+};
+
+export interface PortalAnalytics {
+  appointmentsTotal: number;
+  appointmentsByStatus: Record<string, number>;
+  noShowRatePercent: number;
+  averageWaitMinutes: number;
+  registeredPatients: number;
+  activePractitioners: number;
+  callsTotal: number;
+  callsByOutcome: Record<string, number>;
+  openCallbacks: number;
+}
+
+export interface PortalWorkspace {
+  organization: { id: string; name: string; isFictional: boolean };
+  role: AppRole;
+  clinic: { name: string; timezone: string; opensAt: string; closesAt: string; workingDays: number[]; languages: string[] } | null;
+  practitioners: { id: string; name: string; specialty: string; hasAccount: boolean }[];
+  patients: { id: string; recordNumber: string; name: string; phone: string | null; email: string | null; registration: string; hasAccount: boolean }[];
+  appointments: { id: string; startsAt: string; type: string; status: string; location: string; patientName: string; practitionerName: string }[];
+  calls: { id: string; startedAt: string; language: string; status: string; category: string; outcome: string | null; handoverNotes: string | null }[];
+  callbacks: { id: string; callerName: string; callerPhone: string; reason: string | null; preferredTime: string | null; status: string }[];
+  analytics: PortalAnalytics | null;
+  members: { id: string; name: string; email: string; role: AppRole; isActive: boolean }[];
+  invitations: { id: string; email: string; role: AppRole; expiresAt: string; state: "Pending" | "Accepted" | "Revoked" | "Expired" }[];
+  audit: { id: string; createdAt: string; action: string; resource: string; actorRole: string | null }[];
+}
+
+export interface PortalData {
+  profile: { id: string; email: string; name: string };
+  workspace: PortalWorkspace | null;
+}
+
+export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };

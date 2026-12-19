@@ -30,11 +30,16 @@ function Landing() {
       <header className="border-b bg-card">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Logo />
-          <Button asChild size="sm">
-            <Link to="/app/$workspace" params={{ workspace: "patient" }}>
-              Explore Demo
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link to="/auth">Sign in</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/app/$workspace" params={{ workspace: "patient" }}>
+                Explore Demo
+              </Link>
+            </Button>
+          </div>
         </div>
       </header>
 
