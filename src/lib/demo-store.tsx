@@ -4,10 +4,13 @@ import { toast } from "sonner";
 import { DEMO_TODAY, initialAppointments, type Appointment, type AppointmentStatus } from "@/data/mock";
 import { createDemoBooking, rescheduleDemoBooking, type RescheduleRequest, type BookingRequest, type BookingResult } from "./appointment-booking";
 import { applyVisitAction, isBooked, type VisitAction } from "./visit-flow";
+import { saveVisitNote, type VisitNote } from "./clinical";
 import type { ClinicProfile } from "./receptionist";
 
 interface DemoStore {
   appointments: Appointment[];
+  visitNotes: Record<string, VisitNote>;
+  saveNote: (id: string, clinicianNote: string, patientSummary: string, publish: boolean) => boolean;
   visitDate: string;
   setVisitDate: (date: string) => void;
   visitAction: (id: string, action: VisitAction) => void;
@@ -23,6 +26,15 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
   const [appointments, setAppointments] = useState<Appointment[]>(initialAppointments);
 
   const current = useRef(appointments);
+  const [visitNotes, setVisitNotes] = useState<Record<string, VisitNote>>({});
+  const notesRef = useRef(visitNotes);
+  const saveNote = useCallback((id: string, clinicianNote: string, patientSummary: string, publish: boolean) => {
+    const next = saveVisitNote(current.current, notesRef.current, id, clinicianNote, patientSummary, publish);
+    if (!next) return false;
+    notesRef.current = next;
+    setVisitNotes(next);
+    return true;
+  }, []);
   const [visitDate, setVisitDate] = useState(DEMO_TODAY);
   const bookAppointment = useCallback((request: BookingRequest, profile: ClinicProfile): BookingResult => {
     const result = createDemoBooking(current.current, request, profile);
@@ -61,8 +73,8 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
     setAppointments(current.current);
   }, [visitDate]);
   const value = useMemo(
-    () => ({ appointments, setAppointmentStatus, bookAppointment, rescheduleAppointment, visitDate, setVisitDate, visitAction }),
-    [appointments, setAppointmentStatus, bookAppointment, rescheduleAppointment, visitDate, visitAction],
+    () => ({ appointments, visitNotes, saveNote, setAppointmentStatus, bookAppointment, rescheduleAppointment, visitDate, setVisitDate, visitAction }),
+    [appointments, visitNotes, saveNote, setAppointmentStatus, bookAppointment, rescheduleAppointment, visitDate, visitAction],
   );
   return <DemoStoreContext.Provider value={value}>{children}</DemoStoreContext.Provider>;
 }

@@ -102,7 +102,7 @@ export function QueueScreen({clinical}: {clinical: boolean}) {
         const active = day.find(a => a.practitionerId === p.id && a.status === "In consultation");
         const queue = queueFor(appointments,visitDate,p.id);
         return <SectionCard key={p.id} title={p.name} description={`${p.department} · ${queue.length} waiting`} contentClassName="space-y-3">
-          {active && <AppointmentCard appointment={active} perspective="staff" actions={clinical && <Button size="sm" onClick={() => visitAction(active.id,"complete")}>Complete consultation</Button>}/>}
+          {active && <AppointmentCard appointment={active} perspective="staff" actions={clinical && <><Button size="sm" asChild variant="outline"><SectionLink workspace="clinical" section="ai-patient-summaries">Review patient context</SectionLink></Button><Button size="sm" asChild variant="outline"><SectionLink workspace="clinical" section="documentation">Document visit</SectionLink></Button><Button size="sm" onClick={() => visitAction(active.id,"complete")}>Complete consultation</Button></>}/>}
           {!queue.length && !active && <Empty>No active visits for this practitioner.</Empty>}
           {queue.map((a,index) => <div key={a.id}>
             <p className="mb-1 text-sm font-medium">Position {index+1} · Token {a.queueToken ?? "—"}</p>
@@ -111,6 +111,7 @@ export function QueueScreen({clinical}: {clinical: boolean}) {
         </SectionCard>;
       })}
     </div>
+    {clinical && <div className="mt-4"><Button asChild variant="outline"><SectionLink workspace="clinical" section="documentation">Open documentation for completed visits</SectionLink></Button></div>}
   </>;
 }
 export function ClinicalSchedule() {

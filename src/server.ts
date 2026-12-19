@@ -54,6 +54,10 @@ export default {
         const { voiceRequest } = await import("./lib/voice.server");
         return await voiceRequest(request);
       }
+      if (new URL(request.url).pathname === "/api/sevanya-clinical-summary") {
+        const { clinicalSummaryRequest } = await import("./lib/clinical.server");
+        return await clinicalSummaryRequest(request);
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

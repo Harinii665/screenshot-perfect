@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ReceptionSettingsScreen, ReceptionCallScreen, ReceptionAnalyticsScreen } from "@/components/sections/Receptionist";
 import { AppointmentWorkspace } from "@/components/sections/AppointmentBooking";
 import { VisitRegistration, CheckInScreen, PatientVisitStatus, QueueScreen, ClinicalSchedule, PatientFlowAnalytics } from "@/components/sections/VisitFlow";
+import { ClinicalSummaries, ClinicalDocumentation, PatientHealthRecords } from "@/components/sections/Clinical";
 import { PlannedSection } from "@/components/sections/PlannedSection";
 import { getNavItem, getWorkspace } from "@/lib/workspaces";
 
@@ -32,6 +33,9 @@ function SectionPage() {
   if (id === "patient" && section === "visit-status") return <PatientVisitStatus/>;
   if (id === "operations" && section === "queue-centre") return <QueueScreen clinical={false}/>;
   if (id === "clinical" && section === "consultations") return <QueueScreen clinical/>;
+  if (id === "clinical" && section === "ai-patient-summaries") return <ClinicalSummaries/>;
+  if (id === "clinical" && section === "documentation") return <ClinicalDocumentation/>;
+  if (id === "patient" && section === "health-records") return <PatientHealthRecords/>;
   if (id === "clinical" && section === "schedule") return <ClinicalSchedule/>;
   if (id === "management" && section === "patient-flow-analytics") return <PatientFlowAnalytics/>;
   return <PlannedSection workspace={workspace} nav={nav} />;
