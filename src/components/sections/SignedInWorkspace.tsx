@@ -21,6 +21,7 @@ import { initials } from "@/lib/format";
 import { activePortalSection, signedInWorkspace } from "@/lib/portal-navigation";
 import { ROLE_WORKSPACE, type PortalData, type PortalWorkspace } from "@/lib/portal-types";
 import { InvitationAcceptance, InvitePanel } from "./PortalInvitations";
+import { PortalAppointments } from "./PortalAppointments";
 
 type W = PortalWorkspace;
 type Appointment = W["appointments"][number];
@@ -180,8 +181,8 @@ function PortalSection({
   acceptRefresh: () => void;
 }) {
   if (section === "") return <Dashboard w={w} />;
-  if (section === "appointments" || section === "schedule")
-    return <AppointmentList w={w} appointments={w.appointments} />;
+  if (section === "appointments") return <PortalAppointments workspace={w} refresh={refresh} />;
+  if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
   if (
     section === "patients" ||
     section === "patient-directory" ||
@@ -443,7 +444,9 @@ function AppointmentList({
     <SectionCard
       title={heading}
       description={
-        compact ? undefined : "Read-only records · booking and visit actions are not connected yet."
+        compact
+          ? undefined
+          : "Read-only visit status · check-in and consultation actions are not connected yet."
       }
     >
       {appointments.length ? (

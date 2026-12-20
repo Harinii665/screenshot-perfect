@@ -33,7 +33,15 @@ export interface PortalWorkspace {
     workingDays: number[];
     languages: string[];
   } | null;
-  practitioners: { id: string; name: string; specialty: string; hasAccount: boolean }[];
+  practitioners: {
+    id: string;
+    name: string;
+    specialty: string;
+    hasAccount: boolean;
+    isActive: boolean;
+    isBookable: boolean;
+    durationMinutes: number;
+  }[];
   patients: {
     id: string;
     recordNumber: string;

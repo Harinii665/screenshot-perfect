@@ -95,7 +95,9 @@ export async function loadPortal(
       .maybeSingle(),
     db
       .from("practitioners")
-      .select("id, display_name, specialty, profile_id")
+      .select(
+        "id, display_name, specialty, profile_id, is_active, is_bookable, consultation_duration_minutes",
+      )
       .eq("organization_id", org)
       .order("display_name"),
   ]);
@@ -125,6 +127,9 @@ export async function loadPortal(
       name: p.display_name,
       specialty: p.specialty,
       hasAccount: p.profile_id !== null,
+      isActive: p.is_active,
+      isBookable: p.is_bookable,
+      durationMinutes: p.consultation_duration_minutes,
     })),
     patients: [],
     appointments: [],

@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import type { ActionResult, PortalData } from "./portal-types";
 import { loadPortal, safeMessage } from "./portal.server";
+import { savePortalBooking, savePortalAppointmentChange } from "./portal-appointments.server";
 
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
@@ -68,3 +69,35 @@ export const revokeInvitation = createServerFn({ method: "POST" })
       return { ok: false, error: safeMessage(error, "The invitation could not be revoked.") };
     return { ok: true };
   });
+
+export const bookPortalAppointment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        organizationId: z.uuid(),
+        patientId: z.uuid(),
+        practitionerId: z.uuid(),
+        startsAt: z.iso.datetime(),
+        type: z.string().trim().min(1).max(120),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult<{ appointmentId: string }>> =>
+    savePortalBooking(context.supabase, context.userId, data),
+  );
+
+export const changePortalAppointment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        organizationId: z.uuid(),
+        appointmentId: z.uuid(),
+        status: z.enum(["confirmed", "cancelled"]),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult> =>
+    savePortalAppointmentChange(context.supabase, context.userId, data),
+  );
