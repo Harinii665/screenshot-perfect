@@ -10,6 +10,8 @@ import type {
   PortalWorkspace,
 } from "./portal-types";
 
+import { readPortalRecords } from "./portal-records.server";
+
 type Db = SupabaseClient<Database>;
 
 // Codes raised on purpose by the database with messages written for people.
@@ -86,7 +88,7 @@ export async function loadPortal(
   const staff = role === "operations_staff" || role === "administrator";
   const clinical = role === "patient" || role === "doctor";
 
-  const [orgRes, clinicRes, practRes] = await Promise.all([
+  const [orgRes, clinicRes, practRes, deptRes] = await Promise.all([
     db.from("organizations").select("id, name, is_fictional").eq("id", org).maybeSingle(),
     db
       .from("clinic_settings")
@@ -100,10 +102,12 @@ export async function loadPortal(
       )
       .eq("organization_id", org)
       .order("display_name"),
+    db.from("departments").select("id, name").eq("organization_id", org).order("name"),
   ]);
   check("organisation", orgRes.error);
   check("clinic", clinicRes.error);
   check("practitioners", practRes.error);
+  check("departments", deptRes.error);
   if (!orgRes.data || !orgRes.data.is_fictional)
     throw new Error("Your workspace could not be loaded.");
 
@@ -122,6 +126,7 @@ export async function loadPortal(
       workingDays: clinicRes.data.working_days,
       languages: clinicRes.data.supported_languages,
     },
+    departments: deptRes.data ?? [],
     practitioners: (practRes.data ?? []).map((p) => ({
       id: p.id,
       name: p.display_name,
@@ -142,13 +147,20 @@ export async function loadPortal(
   };
 
   if (clinical) {
-    const res = await db
-      .from("patients")
-      .select("id, medical_record_number, full_name, phone, email, registration_status, profile_id")
-      .eq("organization_id", org)
-      .order("full_name");
-    check("patients", res.error);
-    workspace.patients = (res.data ?? []).map((p) => ({
+    const result = await readPortalRecords((from, to) =>
+      db
+        .from("patients")
+        .select(
+          "id, medical_record_number, full_name, phone, email, registration_status, profile_id",
+          { count: "exact" },
+        )
+        .eq("organization_id", org)
+        .order("full_name")
+        .order("id")
+        .range(from, to),
+    );
+    workspace.patientsTotal = result.total;
+    workspace.patients = result.rows.map((p) => ({
       id: p.id,
       recordNumber: p.medical_record_number,
       name: p.full_name,
@@ -158,9 +170,15 @@ export async function loadPortal(
       hasAccount: p.profile_id !== null,
     }));
   } else if (staff) {
-    const res = await db.rpc("list_patient_directory", { p_organization_id: org });
-    check("patient directory", res.error);
-    workspace.patients = (res.data ?? []).map((p) => ({
+    const result = await readPortalRecords((from, to) =>
+      db
+        .rpc("list_patient_directory", { p_organization_id: org }, { count: "exact" })
+        .order("full_name")
+        .order("id")
+        .range(from, to),
+    );
+    workspace.patientsTotal = result.total;
+    workspace.patients = result.rows.map((p) => ({
       id: p.id,
       recordNumber: p.medical_record_number,
       name: p.full_name,
@@ -173,23 +191,34 @@ export async function loadPortal(
   }
 
   if (clinical || staff) {
-    const res = await db
-      .from("appointments")
-      .select("id, starts_at, appointment_type, status, location, patient_id, practitioner_id")
-      .eq("organization_id", org)
-      .order("starts_at", { ascending: false })
-      .limit(200);
-    check("appointments", res.error);
-    const patientNames = new Map(workspace.patients.map((p) => [p.id, p.name]));
+    const result = await readPortalRecords((from, to) =>
+      db
+        .from("appointments")
+        .select(
+          "id, starts_at, appointment_type, status, location, patient_id, practitioner_id, department_id",
+          { count: "exact" },
+        )
+        .eq("organization_id", org)
+        .order("starts_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    );
+    workspace.appointmentsTotal = result.total;
+    const patients = new Map(workspace.patients.map((p) => [p.id, p]));
     const practitionerNames = new Map(workspace.practitioners.map((p) => [p.id, p.name]));
-    workspace.appointments = (res.data ?? []).map((a) => ({
+    const departmentNames = new Map(workspace.departments?.map((d) => [d.id, d.name]));
+    workspace.appointments = result.rows.map((a) => ({
       id: a.id,
       startsAt: a.starts_at ?? "",
       type: a.appointment_type,
       status: a.status,
       location: a.location,
-      patientName: patientNames.get(a.patient_id) ?? "—",
+      patientName: patients.get(a.patient_id)?.name ?? "—",
+      patientRecordNumber: patients.get(a.patient_id)?.recordNumber ?? "",
       practitionerName: practitionerNames.get(a.practitioner_id) ?? "—",
+      practitionerId: a.practitioner_id,
+      departmentId: a.department_id,
+      departmentName: departmentNames.get(a.department_id) ?? "—",
     }));
   }
 

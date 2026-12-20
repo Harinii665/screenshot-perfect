@@ -350,3 +350,76 @@ it("fails closed when availability cannot be loaded", async () => {
   expect(screen.getByRole("button", { name: "Refresh availability" })).toBeEnabled();
   expect(bookPortalAppointment).not.toHaveBeenCalled();
 });
+
+it("finds a saved patient by ID and combines search, date, department and status filters", () => {
+  const w = workspace();
+  w.departments = [
+    { id: "department-a", name: "General Medicine" },
+    { id: "department-b", name: "Cardiology" },
+  ];
+  const initial = w.appointments[0]!;
+  const today = clinicDate(new Date(), w.clinic!.timezone);
+  const tomorrow = calendarDayPlus(today, 1);
+  w.appointments = [
+    {
+      ...initial,
+      startsAt: tomorrow + "T05:00:00Z",
+      patientName: "Arjun Test",
+      patientRecordNumber: "PT-202",
+      practitionerId: "doctor-a",
+      departmentId: "department-a",
+      departmentName: "General Medicine",
+      status: "confirmed",
+    },
+    {
+      ...initial,
+      id: "appt-b",
+      startsAt: tomorrow + "T06:00:00Z",
+      patientName: "Priya Test",
+      patientRecordNumber: "PT-203",
+      practitionerName: "Dr. Other",
+      practitionerId: "doctor-b",
+      departmentId: "department-b",
+      departmentName: "Cardiology",
+    },
+  ];
+  render(<PortalAppointments workspace={w} refresh={vi.fn()} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Search appointments" }), {
+    target: { value: "pt-202" },
+  });
+  expect(screen.getByText(/Arjun Test · PT-202/)).toBeInTheDocument();
+  expect(screen.queryByText(/Priya Test · PT-203/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Department"), { target: { value: "department-b" } });
+  expect(screen.getByText("No matching appointments.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Department"), { target: { value: "department-a" } });
+  fireEvent.change(screen.getByLabelText("Status"), { target: { value: "confirmed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+  expect(screen.getByText(/Arjun Test · PT-202/)).toBeInTheDocument();
+  expect(screen.getByText("1 of 2 loaded appointments match")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByText(/Priya Test · PT-203/)).toBeInTheDocument();
+  expect(screen.getByText("2 of 2 loaded appointments match")).toBeInTheDocument();
+});
+
+it("paginates large lists and searches across pages, not just the visible cards", () => {
+  const w = workspace();
+  const a = w.appointments[0]!;
+  w.appointments = Array.from({ length: 36 }, (_, i) => ({
+    ...a,
+    id: "apt-" + String(i).padStart(3, "0"),
+    patientName: "Test Patient " + i,
+    patientRecordNumber: "PT-" + (1000 + i),
+    startsAt: new Date(Date.now() + (i + 1) * 86400000).toISOString(),
+  }));
+  w.appointmentsTotal = 40;
+  render(<PortalAppointments workspace={w} refresh={vi.fn()} />);
+  expect(screen.queryByText(/Test Patient 35 · PT-1035/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next page of upcoming appointments" }));
+  expect(screen.getByText(/Test Patient 35 · PT-1035/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Previous page of upcoming appointments" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Search appointments" }), {
+    target: { value: "PT-1035" },
+  });
+  expect(screen.getByText(/Test Patient 35 · PT-1035/)).toBeInTheDocument();
+  expect(screen.getByText(/Loaded 36 of 40 authorised appointments/)).toBeInTheDocument();
+});

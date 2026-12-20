@@ -33,6 +33,9 @@ export interface PortalWorkspace {
     workingDays: number[];
     languages: string[];
   } | null;
+  departments?: { id: string; name: string }[];
+  appointmentsTotal?: number;
+  patientsTotal?: number;
   practitioners: {
     id: string;
     name: string;
@@ -60,6 +63,10 @@ export interface PortalWorkspace {
     location: string;
     patientName: string;
     practitionerName: string;
+    patientRecordNumber?: string;
+    practitionerId?: string;
+    departmentId?: string;
+    departmentName?: string;
   }[];
   calls: {
     id: string;

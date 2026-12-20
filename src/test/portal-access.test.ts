@@ -32,6 +32,7 @@ function database(memberships: { organization_id: string; role: string }[], fict
       in: vi.fn(() => chain),
       order: vi.fn(() => chain),
       limit: vi.fn(() => chain),
+      range: vi.fn(() => chain),
       maybeSingle: vi.fn(() =>
         Promise.resolve({
           data: Array.isArray(selected) ? (selected[0] ?? null) : selected,
@@ -39,7 +40,11 @@ function database(memberships: { organization_id: string; role: string }[], fict
         }),
       ),
       then: (resolve: (data: { data: unknown; error: null }) => unknown) =>
-        Promise.resolve({ data: selected, error: null }).then(resolve),
+        Promise.resolve({
+          data: selected,
+          error: null,
+          count: Array.isArray(selected) ? selected.length : 0,
+        }).then(resolve),
     };
     return chain;
   });
@@ -82,4 +87,97 @@ it("loads the explicitly selected organisation and its assigned role", async () 
   expect(data.workspace?.role).toBe("doctor");
   expect(data.memberships.map((m) => m.organizationId)).toEqual([hospitalA, hospitalB]);
   expect(from.mock.calls.map((c) => c[0])).not.toContain("audit_logs");
+});
+
+it("loads the receptionist's saved patient IDs and actual departments without a direct patient-table read", async () => {
+  const patient = {
+    id: "patient-a",
+    medical_record_number: "PT-202",
+    full_name: "Arjun Test",
+    phone: null,
+    email: null,
+    registration_status: "pending",
+    has_account: false,
+    dob: "2000-08-12",
+  };
+  const records = Array.from({ length: 520 }, (_, i) => ({
+    id: "appointment-" + i,
+    starts_at: "2026-12-22T04:00:00Z",
+    appointment_type: "Consultation",
+    status: "confirmed",
+    location: "Room 1",
+    patient_id: patient.id,
+    practitioner_id: "doctor-a",
+    department_id: "department-a",
+  }));
+  const pages: [number, number][] = [];
+  function query(result: unknown, recordTable = false) {
+    let selected = result;
+    const chain = {
+      select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
+      in: vi.fn(() => chain),
+      order: vi.fn(() => chain),
+      limit: vi.fn(() => chain),
+      range: vi.fn((from: number, to: number) => {
+        if (recordTable) pages.push([from, to]);
+        selected = Array.isArray(result) ? result.slice(from, to + 1) : result;
+        return chain;
+      }),
+      maybeSingle: vi.fn(async () => ({
+        data: Array.isArray(selected) ? (selected[0] ?? null) : selected,
+        error: null,
+      })),
+      then: (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({
+          data: selected,
+          count: Array.isArray(result) ? result.length : 0,
+          error: null,
+        }).then(resolve),
+    };
+    return chain;
+  }
+  const tables: Record<string, unknown> = {
+    profiles: { id: userId, full_name: "Receptionist", email: "staff@example.org" },
+    organization_memberships: [{ organization_id: hospitalA, role: "operations_staff" }],
+    organizations: [{ id: hospitalA, name: "Hospital A", is_fictional: true }],
+    clinic_settings: null,
+    departments: [{ id: "department-a", name: "General Medicine" }],
+    practitioners: [
+      {
+        id: "doctor-a",
+        display_name: "Dr. Elena",
+        specialty: "GP",
+        profile_id: null,
+        is_active: true,
+        is_bookable: true,
+        consultation_duration_minutes: 30,
+      },
+    ],
+    appointments: records,
+  };
+  const from = vi.fn((table: string) => query(tables[table] ?? [], table === "appointments"));
+  const rpc = vi.fn(() => query([patient]));
+  const db = { from, rpc } as unknown as SupabaseClient<Database>;
+  const result = await loadPortal(db, userId);
+  expect(rpc).toHaveBeenCalledWith(
+    "list_patient_directory",
+    { p_organization_id: hospitalA },
+    { count: "exact" },
+  );
+  expect(from).not.toHaveBeenCalledWith("patients");
+  expect(result.workspace?.appointmentsTotal).toBe(520);
+  expect(result.workspace?.appointments).toHaveLength(520);
+  expect(pages).toEqual([
+    [0, 499],
+    [500, 999],
+  ]);
+  expect(result.workspace?.appointments[519]).toMatchObject({
+    patientName: "Arjun Test",
+    patientRecordNumber: "PT-202",
+    practitionerName: "Dr. Elena",
+    practitionerId: "doctor-a",
+    departmentId: "department-a",
+    departmentName: "General Medicine",
+  });
 });

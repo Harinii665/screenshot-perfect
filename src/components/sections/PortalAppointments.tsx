@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CalendarPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PortalAppointmentFilters } from "@/components/shared/PortalAppointmentFilters";
 import { PortalPatientDialog } from "@/components/shared/PortalPatientDialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { SectionCard } from "@/components/shared/SectionCard";
@@ -10,9 +11,18 @@ import { changePortalAppointment } from "@/lib/portal.functions";
 import { canRegisterPatient } from "@/lib/portal-registration";
 import { appointmentChanges, canBook, type AppointmentChange } from "@/lib/portal-appointments";
 import type { PortalWorkspace } from "@/lib/portal-types";
+import {
+  appointmentStatusLabel,
+  defaultAppointmentFilters,
+  filterPortalAppointments,
+  hasAppointmentFilters,
+  isUpcomingAppointment,
+  type AppointmentFilters,
+} from "@/lib/portal-appointment-search";
 
 type Appointment = PortalWorkspace["appointments"][number];
-const statusLabel = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replaceAll("_", " ");
+const PAGE_SIZE = 20;
+type ResultGroup = "upcoming" | "other" | "matches";
 
 export function PortalAppointments({
   workspace: w,
@@ -28,11 +38,28 @@ export function PortalAppointments({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const now = Date.now();
-  const upcoming = w.appointments
-    .filter((a) => Date.parse(a.startsAt) > now && ["scheduled", "confirmed"].includes(a.status))
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const other = w.appointments.filter((a) => !upcoming.includes(a));
+  // Keep patient name and identifier search terms out of browser history and URLs.
+  const [filters, setFilters] = useState<AppointmentFilters>({ ...defaultAppointmentFilters });
+  const [pages, setPages] = useState<Record<ResultGroup, number>>({
+    upcoming: 1,
+    other: 1,
+    matches: 1,
+  });
+  const now = new Date();
+  const matches = filterPortalAppointments(
+    w.appointments,
+    filters,
+    w.clinic?.timezone ?? "Asia/Kolkata",
+    w.role,
+    now,
+  );
+  const upcoming = matches.filter((a) => isUpcomingAppointment(a, now));
+  const other = matches.filter((a) => !isUpcomingAppointment(a, now));
+  const filtered = hasAppointmentFilters(filters);
+  function changeFilters(value: AppointmentFilters) {
+    setFilters(value);
+    setPages({ upcoming: 1, other: 1, matches: 1 });
+  }
   const allowBooking =
     canBook(w.role) &&
     !!w.clinic &&
@@ -60,19 +87,27 @@ export function PortalAppointments({
       setBusy(false);
     }
   }
-  function list(heading: string, items: Appointment[]) {
+  function list(heading: string, items: Appointment[], group: ResultGroup) {
+    const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+    const page = Math.min(pages[group], pageCount);
+    const offset = (page - 1) * PAGE_SIZE;
+    const shown = items.slice(offset, offset + PAGE_SIZE);
     return (
-      <SectionCard title={heading}>
+      <SectionCard title={heading} description={items.length + " appointments"}>
         {items.length ? (
           <ul aria-label={heading} className="space-y-3">
-            {items.map((a) => (
+            {shown.map((a) => (
               <li key={a.id} className="rounded-lg border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-medium">{a.type}</p>
-                  <StatusBadge status={statusLabel(a.status)} />
+                  <StatusBadge status={appointmentStatusLabel(a.status)} />
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {w.role !== "patient" ? a.patientName + " · " : ""}
+                  {w.role !== "patient"
+                    ? a.patientName +
+                      (a.patientRecordNumber ? " · " + a.patientRecordNumber : "") +
+                      " · "
+                    : ""}
                   {a.practitionerName}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -82,6 +117,7 @@ export function PortalAppointments({
                     timeZone: w.clinic?.timezone ?? "Asia/Kolkata",
                   })}{" "}
                   · {a.location}
+                  {a.departmentName && a.departmentName !== "—" ? " · " + a.departmentName : ""}
                 </p>
                 {appointmentChanges(w.role, a.status).length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
@@ -105,6 +141,38 @@ export function PortalAppointments({
           <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
             No matching appointments.
           </p>
+        )}
+        {pageCount > 1 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+            <span className="text-xs text-muted-foreground">
+              {offset + 1}–{offset + shown.length} of {items.length}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={"Previous page of " + heading.toLowerCase()}
+                disabled={page <= 1}
+                onClick={() => setPages((p) => ({ ...p, [group]: page - 1 }))}
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Page {page} of {pageCount}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={"Next page of " + heading.toLowerCase()}
+                disabled={page >= pageCount}
+                onClick={() => setPages((p) => ({ ...p, [group]: page + 1 }))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         )}
       </SectionCard>
     );
@@ -136,10 +204,21 @@ export function PortalAppointments({
           {error}
         </p>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
-        {list("Upcoming appointments", upcoming)}
-        {list("Other appointments", other)}
-      </div>
+      <PortalAppointmentFilters
+        workspace={w}
+        value={filters}
+        onChange={changeFilters}
+        matches={matches.length}
+        total={w.appointments.length}
+      />
+      {filtered ? (
+        list("Matching appointments", matches, "matches")
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {list("Upcoming appointments", upcoming, "upcoming")}
+          {list("Other appointments", other, "other")}
+        </div>
+      )}
       {booking && (
         <PortalPatientDialog
           workspace={w}

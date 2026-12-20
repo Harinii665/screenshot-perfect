@@ -128,7 +128,7 @@ export function SignedInWorkspace({
             }
           />
           <PortalSection
-            key={section}
+            key={w.organization.id + ":" + section}
             section={section}
             w={w}
             data={data}
