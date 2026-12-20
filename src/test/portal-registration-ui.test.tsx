@@ -1,10 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PortalRegistration } from "@/components/sections/PortalRegistration";
-import { registerPortalPatient } from "@/lib/portal.functions";
+import { registerPortalPatient, bookPortalAppointment } from "@/lib/portal.functions";
 import type { AppRole, PortalWorkspace } from "@/lib/portal-types";
 
-vi.mock("@/lib/portal.functions", () => ({ registerPortalPatient: vi.fn() }));
+vi.mock("@/lib/portal.functions", () => ({
+  registerPortalPatient: vi.fn(),
+  bookPortalAppointment: vi.fn(),
+}));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -114,3 +117,53 @@ it.each(["patient", "doctor", "management"] as const)(
     expect(screen.queryByRole("button", { name: "Register patient" })).not.toBeInTheDocument();
   },
 );
+
+function bookableWorkspace() {
+  const w = workspace();
+  w.practitioners = [
+    {
+      id: "doctor-a",
+      name: "Dr. Example",
+      specialty: "General Medicine",
+      hasAccount: true,
+      isActive: true,
+      isBookable: true,
+      durationMinutes: 30,
+    },
+  ];
+  return w;
+}
+it("can continue directly from registration to booking and retains registration on closing", async () => {
+  const refresh = vi.fn();
+  vi.mocked(registerPortalPatient).mockResolvedValueOnce({
+    ok: true,
+    patientId: "new",
+    recordNumber: "PT-NEW",
+  });
+  render(<PortalRegistration workspace={bookableWorkspace()} refresh={refresh} />);
+  fireEvent.click(screen.getByRole("button", { name: "Register patient" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Full name"), {
+    target: { value: "New Fictional Patient" },
+  });
+  fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "2000-01-02" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save and book appointment" }));
+  expect(
+    await dialog.findByText("New Fictional Patient", {}, { timeout: 10000 }),
+  ).toBeInTheDocument();
+  expect(dialog.getByText("PT-NEW")).toBeInTheDocument();
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(registerPortalPatient).toHaveBeenCalledTimes(1);
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+});
+it("can book directly for an existing patient from the directory", async () => {
+  render(<PortalRegistration workspace={bookableWorkspace()} refresh={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Book appointment for Other Patient/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Other Patient")).toBeInTheDocument();
+  expect(dialog.getByText("PT-2")).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "Patient" })).not.toBeInTheDocument();
+  expect(registerPortalPatient).not.toHaveBeenCalled();
+});

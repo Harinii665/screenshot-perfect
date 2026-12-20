@@ -1,29 +1,14 @@
-import { useState, type FormEvent } from "react";
-import { Search, UserRoundPlus } from "lucide-react";
-import { toast } from "sonner";
+import { useState } from "react";
+import { CalendarPlus, Search, UserRoundPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { PortalPatientDialog } from "@/components/shared/PortalPatientDialog";
 import { SectionCard } from "@/components/shared/SectionCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { registerPortalPatient } from "@/lib/portal.functions";
-import {
-  canRegisterPatient,
-  patientGenders,
-  patientRegistrationSchema,
-  searchPatients,
-  type PatientRegistration,
-} from "@/lib/portal-registration";
-import { clinicDate } from "@/lib/portal-appointments";
+import { canRegisterPatient, searchPatients } from "@/lib/portal-registration";
+import { canBook } from "@/lib/portal-appointments";
 import type { PortalWorkspace } from "@/lib/portal-types";
 
 const field = "w-full rounded-md border bg-background p-2.5 text-sm";
-const label = "block space-y-1 text-sm font-medium";
 
 export function PortalRegistration({
   workspace: w,
@@ -34,10 +19,17 @@ export function PortalRegistration({
 }) {
   // Keep patient names and contacts out of URLs, referrer headers and browser history.
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<{
+    mode: "registration" | "booking";
+    patientId?: string;
+  } | null>(null);
   const patients = searchPatients(w.patients, query);
   const mayRegister = w.organization.isFictional && canRegisterPatient(w.role);
+  const mayBook =
+    canBook(w.role) &&
+    w.role !== "patient" &&
+    !!w.clinic &&
+    w.practitioners.some((p) => p.isActive && p.isBookable);
   return (
     <div className="space-y-3">
       <SectionCard
@@ -59,7 +51,7 @@ export function PortalRegistration({
             />
           </label>
           {mayRegister && (
-            <Button onClick={() => setOpen(true)}>
+            <Button onClick={() => setDialog({ mode: "registration" })}>
               <UserRoundPlus aria-hidden="true" /> Register patient
             </Button>
           )}
@@ -81,7 +73,19 @@ export function PortalRegistration({
                     {p.hasAccount ? "Portal account linked" : "No portal account linked"}
                   </p>
                 </div>
-                <StatusBadge status={p.registration} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={p.registration} />
+                  {mayBook && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={"Book appointment for " + p.name + " · " + p.recordNumber}
+                      onClick={() => setDialog({ mode: "booking", patientId: p.id })}
+                    >
+                      <CalendarPlus aria-hidden="true" /> Book appointment
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -91,161 +95,15 @@ export function PortalRegistration({
           </p>
         )}
       </SectionCard>
-      {mayRegister && (
-        <Dialog
-          open={open}
-          onOpenChange={(value) => {
-            if (!busy) setOpen(value);
-          }}
-        >
-          <DialogContent className="max-h-[90svh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Register a new patient</DialogTitle>
-              <DialogDescription>
-                Create a fictional record for {w.clinic?.name ?? w.organization.name}. A patient ID
-                is assigned automatically. A portal account is optional.
-              </DialogDescription>
-            </DialogHeader>
-            {open && (
-              <RegistrationForm
-                workspace={w}
-                busy={busy}
-                onBusy={setBusy}
-                onSaved={(recordNumber) => {
-                  setOpen(false);
-                  toast.success("Patient registered", {
-                    description: recordNumber + " · Registration pending review",
-                  });
-                  refresh();
-                }}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
+      {dialog && (
+        <PortalPatientDialog
+          workspace={w}
+          initialMode={dialog.mode}
+          initialPatientId={dialog.patientId}
+          onClose={() => setDialog(null)}
+          refresh={refresh}
+        />
       )}
     </div>
-  );
-}
-
-export function RegistrationForm({
-  workspace: w,
-  busy,
-  onBusy,
-  onSaved,
-}: {
-  workspace: PortalWorkspace;
-  busy: boolean;
-  onBusy: (busy: boolean) => void;
-  onSaved: (recordNumber: string) => void;
-}) {
-  const [name, setName] = useState("");
-  const [birthDate, setBirthDate] = useState("");
-  const [gender, setGender] = useState<PatientRegistration["gender"]>();
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState("");
-  const today = clinicDate(new Date(), w.clinic?.timezone ?? "UTC");
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy || !canRegisterPatient(w.role) || !w.organization.isFictional) return;
-    setError("");
-    const data = patientRegistrationSchema.safeParse({
-      organizationId: w.organization.id,
-      name,
-      birthDate,
-      gender,
-      phone,
-      email,
-    });
-    if (!data.success || !today || birthDate > today) {
-      setError("Enter a valid name and birth date, and check any contact details.");
-      return;
-    }
-    onBusy(true);
-    try {
-      const result = await registerPortalPatient({ data: data.data });
-      if (result.ok) onSaved(result.recordNumber);
-      else setError(result.error);
-    } catch {
-      setError("Patient could not be registered. Refresh the directory before trying again.");
-    } finally {
-      onBusy(false);
-    }
-  }
-  return (
-    <form className="space-y-4" onSubmit={submit}>
-      <fieldset disabled={busy} className="space-y-4">
-        <label className={label}>
-          Full name
-          <input
-            className={field}
-            required
-            maxLength={120}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className={label}>
-          Date of birth
-          <input
-            className={field}
-            type="date"
-            required
-            min="1900-01-01"
-            max={today}
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
-          />
-        </label>
-        <label className={label}>
-          Gender (optional)
-          <select
-            className={field}
-            value={gender ?? ""}
-            onChange={(e) =>
-              setGender((e.target.value || undefined) as PatientRegistration["gender"])
-            }
-          >
-            <option value="">Not provided</option>
-            {patientGenders.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
-          Phone (optional)
-          <input
-            className={field}
-            type="tel"
-            maxLength={40}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        </label>
-        <label className={label}>
-          Email (optional)
-          <input
-            className={field}
-            type="email"
-            maxLength={254}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-      </fieldset>
-      <p className="text-xs text-muted-foreground">
-        New records are saved as Pending. Registration review is not yet connected.
-      </p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <Button className="w-full" type="submit" disabled={busy || !name.trim() || !birthDate}>
-        {busy ? "Registering…" : "Save patient"}
-      </Button>
-    </form>
   );
 }
