@@ -12,6 +12,22 @@ import { InvitationAcceptance } from "./PortalInvitations";
 import { SignedInWorkspace } from "./SignedInWorkspace";
 const field = "w-full rounded-md border bg-background p-2.5 text-sm";
 
+// Subscribe before React mounts so recovery events emitted during startup are retained.
+let recoveryUserId: string | null = null;
+const recoveryRequestedAtStartup =
+  typeof window !== "undefined" &&
+  (new URLSearchParams(window.location.search).get("recovery") === "reset" ||
+    new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery");
+
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange((event, next) => {
+    if (event === "PASSWORD_RECOVERY") recoveryUserId = next?.user.id ?? null;
+    else if (event === "SIGNED_OUT" || (next && next.user.id !== recoveryUserId)) {
+      recoveryUserId = null;
+    }
+  });
+}
+
 export function AccountPortal() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [authError, setAuthError] = useState("");
@@ -20,15 +36,17 @@ export function AccountPortal() {
   useEffect(() => {
     const url = new URL(window.location.href);
     const reset = url.searchParams.get("recovery") === "reset";
-    if (reset) setRecovery(true);
+    if (reset || recoveryRequestedAtStartup || recoveryUserId) setRecovery(true);
     let active = true;
     let changed = false;
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       changed = true;
       if (active) {
-        if (event === "PASSWORD_RECOVERY") {
+        if (event === "PASSWORD_RECOVERY" || (next && next.user.id === recoveryUserId)) {
           setRecovery(true);
-          setRecoveryVerified(true);
+          setRecoveryVerified(Boolean(next));
+        } else {
+          setRecoveryVerified(false);
         }
         setSession(next);
       }
@@ -38,6 +56,10 @@ export function AccountPortal() {
       .then(({ data, error }) => {
         if (!active || changed) return;
         if (error) setAuthError("Unable to restore your session.");
+        if (data.session && data.session.user.id === recoveryUserId) {
+          setRecovery(true);
+          setRecoveryVerified(true);
+        }
         setSession(data.session);
       })
       .catch(() => {
@@ -189,7 +211,18 @@ function ResetPassword({
         {!session ? (
           <div className="space-y-4">
             <p role="alert">This recovery link is invalid or expired. Request a new link.</p>
-            <Button onClick={() => window.location.replace("/portal")}>Back to sign in</Button>
+            <Button
+              onClick={async () => {
+                try {
+                  await finish();
+                } catch {
+                  setMessage("Unable to sign out. Please retry.");
+                }
+              }}
+            >
+              Back to sign in
+            </Button>
+            {message && <p role="alert">{message}</p>}
           </div>
         ) : (
           <form className="space-y-4" onSubmit={submit}>
