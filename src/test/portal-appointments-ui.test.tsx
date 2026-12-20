@@ -1,19 +1,27 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PortalAppointments } from "@/components/sections/PortalAppointments";
 import { BookingForm } from "@/components/shared/PortalBookingForm";
 import {
   bookPortalAppointment,
   changePortalAppointment,
   registerPortalPatient,
+  getPortalAvailability,
 } from "@/lib/portal.functions";
-import { calendarDayPlus, candidateSlots, clinicDate } from "@/lib/portal-appointments";
+import {
+  buildMonthAvailability,
+  calendarDayPlus,
+  candidateSlots,
+  clinicDate,
+  type AvailabilityRequest,
+} from "@/lib/portal-appointments";
 import type { AppRole, PortalWorkspace } from "@/lib/portal-types";
 
 vi.mock("@/lib/portal.functions", () => ({
   bookPortalAppointment: vi.fn(),
   changePortalAppointment: vi.fn(),
   registerPortalPatient: vi.fn(),
+  getPortalAvailability: vi.fn(),
 }));
 afterEach(() => {
   cleanup();
@@ -85,7 +93,27 @@ function workspace(role: AppRole = "operations_staff"): PortalWorkspace {
     audit: [],
   };
 }
-function completeForm(w: PortalWorkspace, scope = screen, fixedPatient = false) {
+beforeEach(() => {
+  vi.mocked(getPortalAvailability).mockImplementation(async (options) => ({
+    ok: true,
+    ...buildMonthAvailability(
+      workspace().clinic!,
+      (options as { data: AvailabilityRequest }).data.month,
+      30,
+      [],
+    ),
+  }));
+});
+function dateLabel(day: string) {
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(day + "T00:00:00Z"));
+}
+async function completeForm(w: PortalWorkspace, scope = screen, fixedPatient = false) {
   if (w.role !== "patient" && !fixedPatient) {
     fireEvent.click(scope.getByRole("button", { name: "Patient" }));
     fireEvent.change(scope.getByLabelText("Search patient"), { target: { value: "PT-1" } });
@@ -101,9 +129,24 @@ function completeForm(w: PortalWorkspace, scope = screen, fixedPatient = false) 
   const tomorrow = calendarDayPlus(clinicDate(new Date(), clinic.timezone), 1);
   let day = tomorrow;
   while (candidateSlots(clinic, day, 30).length === 0) day = calendarDayPlus(day, 1);
-  fireEvent.change(scope.getByLabelText("Date"), { target: { value: day } });
   const slot = candidateSlots(clinic, day, 30)[0]!;
-  fireEvent.change(scope.getByLabelText("Requested time"), { target: { value: slot.startsAt } });
+  if (w.role === "patient") {
+    fireEvent.change(scope.getByLabelText("Date"), { target: { value: day } });
+    fireEvent.change(scope.getByLabelText("Requested time"), { target: { value: slot.startsAt } });
+  } else {
+    await scope.findByRole("group", { name: "Appointment dates" }, { timeout: 10000 });
+    if (day.slice(0, 7) !== clinicDate(new Date(), clinic.timezone).slice(0, 7)) {
+      fireEvent.click(scope.getByRole("button", { name: "Next month" }));
+    }
+    fireEvent.click(
+      await scope.findByRole(
+        "button",
+        { name: new RegExp(dateLabel(day) + " — .*available") },
+        { timeout: 10000 },
+      ),
+    );
+    fireEvent.click(scope.getByRole("button", { name: slot.label + " — Available" }));
+  }
   return slot;
 }
 it("opens one staff booking form and saves only on explicit submission", async () => {
@@ -113,7 +156,7 @@ it("opens one staff booking form and saves only on explicit submission", async (
   render(<PortalAppointments workspace={w} refresh={refresh} />);
   fireEvent.click(screen.getByRole("button", { name: "Book new appointment" }));
   const dialog = within(await screen.findByRole("dialog"));
-  const slot = completeForm(w, dialog as typeof screen);
+  const slot = await completeForm(w, dialog as typeof screen);
   expect(bookPortalAppointment).not.toHaveBeenCalled();
   fireEvent.click(dialog.getByRole("button", { name: "Book appointment" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
@@ -137,7 +180,7 @@ it("uses the linked patient and displays the database error without refreshing",
   render(<BookingForm workspace={w} onSaved={onSaved} />);
   expect(screen.queryByLabelText("Patient")).not.toBeInTheDocument();
   expect(screen.getByText("Fictional Patient")).toBeInTheDocument();
-  completeForm(w);
+  await completeForm(w);
   fireEvent.click(screen.getByRole("button", { name: "Book appointment" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That time is no longer available");
   expect(onSaved).not.toHaveBeenCalled();
@@ -231,10 +274,13 @@ it("registers once from the booking dialog and books the returned patient ID wit
   expect(dialog.queryByRole("button", { name: "Patient" })).not.toBeInTheDocument();
   expect(refresh).not.toHaveBeenCalled();
   expect(bookPortalAppointment).not.toHaveBeenCalled();
-  const slot = completeForm(w, dialog as typeof screen, true);
+  const slot = await completeForm(w, dialog as typeof screen, true);
   fireEvent.click(dialog.getByRole("button", { name: "Book appointment" }));
   expect(await dialog.findByRole("alert")).toHaveTextContent("Slot unavailable");
   expect(dialog.getByText("New Patient")).toBeInTheDocument();
+  fireEvent.click(
+    await dialog.findByRole("button", { name: slot.label + " — Available" }, { timeout: 10000 }),
+  );
   fireEvent.click(dialog.getByRole("button", { name: "Book appointment" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   expect(registerPortalPatient).toHaveBeenCalledTimes(1);
@@ -247,4 +293,60 @@ it("registers once from the booking dialog and books the returned patient ID wit
       type: "Consultation",
     },
   });
+});
+
+it("disables closed dates and overlapping appointments before submission", async () => {
+  const w = workspace();
+  const clinic = w.clinic!;
+  const today = clinicDate(new Date(), clinic.timezone);
+  let day = calendarDayPlus(today, 1);
+  while (!candidateSlots(clinic, day, 30).length) day = calendarDayPlus(day, 1);
+  const booked = candidateSlots(clinic, day, 30)[0]!;
+  vi.mocked(getPortalAvailability).mockImplementation(async (options) => ({
+    ok: true,
+    ...buildMonthAvailability(clinic, (options as { data: AvailabilityRequest }).data.month, 30, [
+      {
+        startsAt: booked.startsAt,
+        endsAt: new Date(Date.parse(booked.startsAt) + 30 * 60000).toISOString(),
+      },
+    ]),
+  }));
+  render(<BookingForm workspace={w} onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Patient" }));
+  fireEvent.click(screen.getByRole("option", { name: /Fictional Patient/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Practitioner" }));
+  fireEvent.click(screen.getByRole("option", { name: /Dr. Example/ }));
+  await screen.findByRole("group", { name: "Appointment dates" }, { timeout: 10000 });
+  if (day.slice(0, 7) !== today.slice(0, 7))
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  fireEvent.click(
+    await screen.findByRole(
+      "button",
+      { name: new RegExp(dateLabel(day) + " — .*available") },
+      { timeout: 10000 },
+    ),
+  );
+  expect(screen.getByRole("button", { name: booked.label + " — Unavailable" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Book appointment" })).toBeDisabled();
+  expect(
+    screen
+      .getAllByRole("button", { name: /Clinic closed/ })
+      .every((b) => (b as HTMLButtonElement).disabled),
+  ).toBe(true);
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+});
+it("fails closed when availability cannot be loaded", async () => {
+  vi.mocked(getPortalAvailability).mockResolvedValueOnce({
+    ok: false,
+    error: "Availability could not be checked.",
+  });
+  render(<BookingForm workspace={workspace()} onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Patient" }));
+  fireEvent.click(screen.getByRole("option", { name: /Fictional Patient/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Practitioner" }));
+  fireEvent.click(screen.getByRole("option", { name: /Dr. Example/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Availability could not be checked.");
+  expect(screen.getByRole("button", { name: "Book appointment" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Refresh availability" })).toBeEnabled();
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
 });

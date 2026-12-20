@@ -1,8 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { PortalAvailabilityCalendar } from "@/components/shared/PortalAvailabilityCalendar";
 import { SearchablePicker } from "@/components/shared/SearchablePicker";
-import { bookPortalAppointment } from "@/lib/portal.functions";
-import { calendarDayPlus, candidateSlots, canBook, clinicDate } from "@/lib/portal-appointments";
+import { bookPortalAppointment, getPortalAvailability } from "@/lib/portal.functions";
+import {
+  calendarDayPlus,
+  candidateSlots,
+  canBook,
+  canReadLiveAvailability,
+  clinicDate,
+  type MonthAvailability,
+} from "@/lib/portal-appointments";
 import type { PortalWorkspace } from "@/lib/portal-types";
 
 const field = "w-full rounded-md border bg-background p-2.5 text-sm";
@@ -28,6 +36,14 @@ export function BookingForm({
   );
   const [practitionerId, setPractitionerId] = useState("");
   const [day, setDay] = useState("");
+  const today = clinic ? clinicDate(new Date(), clinic.timezone) : "";
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [revision, setRevision] = useState(0);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    availability: MonthAvailability | null;
+    error: string;
+  } | null>(null);
   const [start, setStart] = useState("");
   const [type, setType] = useState("Consultation");
   const [error, setError] = useState("");
@@ -38,10 +54,66 @@ export function BookingForm({
       ? w.patients[0]
       : (fixedPatient ?? w.patients.find((p) => p.id === patientId));
   const practitioner = practitioners.find((p) => p.id === practitionerId);
-  const today = clinic ? clinicDate(new Date(), clinic.timezone) : "";
-  const slots =
-    clinic && practitioner ? candidateSlots(clinic, day, practitioner.durationMinutes) : [];
-  const selected = slots.find((s) => s.startsAt === start);
+  const staffAvailability = canReadLiveAvailability(w.role);
+  const queryKey =
+    staffAvailability && patient && practitioner && month
+      ? JSON.stringify([w.organization.id, patient.id, practitioner.id, month, revision])
+      : "";
+  const current = queryKey && loaded?.key === queryKey ? loaded : null;
+  const loading = !!queryKey && !current;
+  const monthAvailability = current?.availability ?? null;
+  const availabilityError = current?.error ?? "";
+  const liveDay = monthAvailability?.days.find((d) => d.date === day);
+  const slots = staffAvailability
+    ? (liveDay?.slots ?? [])
+    : clinic && practitioner
+      ? candidateSlots(clinic, day, practitioner.durationMinutes).map((s) => ({
+          ...s,
+          available: true,
+        }))
+      : [];
+  const selected = slots.find((s) => s.startsAt === start && s.available);
+  const organizationId = w.organization.id;
+  const selectedPatientId = patient?.id;
+  const selectedPractitionerId = practitioner?.id;
+  useEffect(() => {
+    if (!queryKey || !selectedPatientId || !selectedPractitionerId) return;
+    let active = true;
+    void getPortalAvailability({
+      data: {
+        organizationId,
+        patientId: selectedPatientId,
+        practitionerId: selectedPractitionerId,
+        month,
+      },
+    })
+      .then((result) => {
+        if (!active) return;
+        if (result.ok && result.month === month)
+          setLoaded({ key: queryKey, availability: result, error: "" });
+        else
+          setLoaded({
+            key: queryKey,
+            availability: null,
+            error: result.ok ? "Availability has changed. Refresh the calendar." : result.error,
+          });
+      })
+      .catch(() => {
+        if (active)
+          setLoaded({
+            key: queryKey,
+            availability: null,
+            error: "Availability could not be checked. Try refreshing the calendar.",
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [queryKey, organizationId, selectedPatientId, selectedPractitionerId, month]);
+  function refreshAvailability() {
+    setStart("");
+    setRevision((n) => n + 1);
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (
@@ -69,6 +141,7 @@ export function BookingForm({
       });
       if (!result.ok) {
         setError(result.error);
+        if (staffAvailability) refreshAvailability();
         return;
       }
       onSaved();
@@ -79,7 +152,8 @@ export function BookingForm({
       onBusy?.(false);
     }
   }
-  if (!clinic || !canBook(w.role)) return <p className="text-sm">Booking is not available.</p>;
+  if (!clinic || !today || !canBook(w.role))
+    return <p className="text-sm">Booking is not available.</p>;
   return (
     <form className="space-y-4" onSubmit={submit}>
       {w.role === "patient" || fixedPatient ? (
@@ -102,6 +176,8 @@ export function BookingForm({
             value={patientId}
             onChange={(id) => {
               setPatientId(id);
+              setDay("");
+              setStart("");
               setError("");
             }}
             disabled={busy}
@@ -122,55 +198,140 @@ export function BookingForm({
         onChange={(id) => {
           if (id !== practitionerId) {
             setPractitionerId(id);
+            setDay("");
             setStart("");
             setError("");
           }
         }}
       />
-      <label className={label}>
-        Date <span className="font-normal text-muted-foreground">({clinic.timezone})</span>
-        <input
-          aria-label="Date"
-          type="date"
-          className={field}
-          min={today}
-          max={calendarDayPlus(today, 365)}
-          value={day}
-          required
-          disabled={busy || !practitioner}
-          onChange={(e) => {
-            setDay(e.target.value);
-            setStart("");
-            setError("");
-          }}
-        />
-      </label>
-      <label className={label}>
-        Requested time
-        <select
-          className={field}
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-          required
-          disabled={!slots.length || busy}
-        >
-          <option value="">Choose time</option>
-          {slots.map((s) => (
-            <option key={s.startsAt} value={s.startsAt}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {day && practitioner && slots.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No clinic-hour times on this date. Choose another day.
-        </p>
+      {staffAvailability ? (
+        <>
+          {!patient || !practitioner ? (
+            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              Select a patient and practitioner to see available dates and times.
+            </p>
+          ) : (
+            <PortalAvailabilityCalendar
+              month={month}
+              minMonth={today.slice(0, 7)}
+              maxMonth={calendarDayPlus(today, 365).slice(0, 7)}
+              availability={monthAvailability}
+              day={day}
+              loading={loading}
+              error={availabilityError}
+              disabled={busy}
+              onMonth={(value) => {
+                setMonth(value);
+                setDay("");
+                setStart("");
+                setError("");
+              }}
+              onDay={(value) => {
+                setDay(value);
+                setStart("");
+                setError("");
+              }}
+              onRefresh={refreshAvailability}
+            />
+          )}
+          {day && !loading && liveDay && (
+            <div className="space-y-2" role="group" aria-label="Requested time">
+              <p className="text-sm font-medium">
+                Requested time{" "}
+                <span className="font-normal text-muted-foreground">({clinic.timezone})</span>
+              </p>
+              {slots.length ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {slots.map((s) => (
+                    <button
+                      key={s.startsAt}
+                      type="button"
+                      aria-label={s.label + (s.available ? " — Available" : " — Unavailable")}
+                      aria-pressed={selected?.startsAt === s.startsAt}
+                      disabled={busy || !s.available}
+                      onClick={() => {
+                        setStart(s.startsAt);
+                        setError("");
+                      }}
+                      className={
+                        "rounded-md border py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring " +
+                        (s.available
+                          ? "hover:bg-accent"
+                          : "bg-muted text-muted-foreground opacity-65") +
+                        (selected?.startsAt === s.startsAt
+                          ? " border-primary bg-accent ring-1 ring-primary"
+                          : "")
+                      }
+                    >
+                      <span className="block font-medium">{s.label}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {s.available ? "Available" : "Unavailable"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No available times. Choose another date.
+                </p>
+              )}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {monthAvailability ? monthAvailability.durationMinutes + "-minute appointment. " : ""}
+            Availability follows clinic hours and existing appointments for this patient and
+            practitioner; the database checks again when you book.
+          </p>
+        </>
+      ) : (
+        <>
+          <label className={label}>
+            Date <span className="font-normal text-muted-foreground">({clinic.timezone})</span>
+            <input
+              aria-label="Date"
+              type="date"
+              className={field}
+              min={today}
+              max={calendarDayPlus(today, 365)}
+              value={day}
+              required
+              disabled={busy || !practitioner}
+              onChange={(e) => {
+                setDay(e.target.value);
+                setStart("");
+                setError("");
+              }}
+            />
+          </label>
+          <label className={label}>
+            Requested time
+            <select
+              className={field}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+              required
+              disabled={!slots.length || busy}
+            >
+              <option value="">Choose time</option>
+              {slots.map((s) => (
+                <option key={s.startsAt} value={s.startsAt}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {day && practitioner && slots.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No clinic-hour times on this date. Choose another day.
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {practitioner ? practitioner.durationMinutes + "-minute appointment. " : ""}Times follow
+            clinic hours; final availability is checked when you book. Other patients’ bookings are
+            not visible here.
+          </p>
+        </>
       )}
-      <p className="text-xs text-muted-foreground">
-        {practitioner ? practitioner.durationMinutes + "-minute appointment. " : ""}Times follow
-        clinic hours; final availability is checked when you book.
-      </p>
       <label className={label}>
         Appointment type
         <input

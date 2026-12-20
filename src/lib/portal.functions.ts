@@ -5,8 +5,13 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import type { ActionResult, PortalData } from "./portal-types";
 import { loadPortal, safeMessage } from "./portal.server";
-import { savePortalBooking, savePortalAppointmentChange } from "./portal-appointments.server";
+import {
+  savePortalBooking,
+  savePortalAppointmentChange,
+  readPortalAvailability,
+} from "./portal-appointments.server";
 
+import type { MonthAvailability } from "./portal-appointments";
 import { savePatientRegistration } from "./portal-registration.server";
 import { patientRegistrationSchema } from "./portal-registration";
 
@@ -111,4 +116,20 @@ export const registerPortalPatient = createServerFn({ method: "POST" })
   .handler(
     async ({ data, context }): Promise<ActionResult<{ patientId: string; recordNumber: string }>> =>
       savePatientRegistration(context.supabase, context.userId, data),
+  );
+
+export const getPortalAvailability = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        organizationId: z.uuid(),
+        practitionerId: z.uuid(),
+        patientId: z.uuid(),
+        month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult<MonthAvailability>> =>
+    readPortalAvailability(context.supabase, context.userId, data),
   );

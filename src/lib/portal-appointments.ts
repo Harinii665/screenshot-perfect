@@ -24,16 +24,23 @@ export function appointmentChanges(role: AppRole, status: string): AppointmentCh
   return [];
 }
 
+const clinicFormatters = new Map<string, Intl.DateTimeFormat>();
 function clinicParts(when: Date, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(when);
+  let formatter = clinicFormatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    if (clinicFormatters.size >= 16) clinicFormatters.clear();
+    clinicFormatters.set(timezone, formatter);
+  }
+  const parts = formatter.formatToParts(when);
   const values = Object.fromEntries(parts.map((p) => [p.type, p.value]));
   return {
     date: values["year"] + "-" + values["month"] + "-" + values["day"],
@@ -119,4 +126,88 @@ export function calendarDayPlus(day: string, days: number) {
   if (!Number.isFinite(date.getTime())) return "";
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+export function canReadLiveAvailability(role: AppRole) {
+  return role === "operations_staff" || role === "administrator";
+}
+
+export type AvailabilityRequest = {
+  organizationId: string;
+  practitionerId: string;
+  patientId: string;
+  month: string;
+};
+export type AvailabilitySlot = CandidateSlot & { available: boolean };
+export type AvailabilityDay = {
+  date: string;
+  state: "past" | "closed" | "unavailable" | "limited" | "available";
+  slots: AvailabilitySlot[];
+};
+export type OccupiedRange = { startsAt: string; endsAt: string };
+export type MonthAvailability = { month: string; days: AvailabilityDay[]; durationMinutes: number };
+
+export function calendarMonthPlus(month: string, months: number) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return "";
+  const date = new Date(month + "-01T00:00:00Z");
+  if (!Number.isFinite(date.getTime())) return "";
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return date.toISOString().slice(0, 7);
+}
+
+/** Same half-open intervals as the database: touching appointments do not overlap. */
+export function buildMonthAvailability(
+  clinic: NonNullable<PortalWorkspace["clinic"]>,
+  month: string,
+  duration: number,
+  occupied: OccupiedRange[],
+  now = new Date(),
+): MonthAvailability {
+  const today = clinicDate(now, clinic.timezone);
+  const end = calendarMonthPlus(month, 1) + "-01";
+  const max = calendarDayPlus(today, 365);
+  const days: AvailabilityDay[] = [];
+  if (
+    !today ||
+    !calendarMonthPlus(month, 0) ||
+    month < today.slice(0, 7) ||
+    month > max.slice(0, 7)
+  ) {
+    return { month, days, durationMinutes: duration };
+  }
+  const ranges = occupied.map((r) => ({
+    start: Date.parse(r.startsAt),
+    end: Date.parse(r.endsAt),
+  }));
+  // Invalid busy data must fail closed rather than appear free.
+  if (
+    ranges.some((r) => !Number.isFinite(r.start) || !Number.isFinite(r.end) || r.start >= r.end)
+  ) {
+    throw new Error("Invalid appointment time range");
+  }
+  for (let date = month + "-01"; date < end; date = calendarDayPlus(date, 1)) {
+    const weekday = new Date(date + "T00:00:00Z").getUTCDay();
+    const slots = (
+      date < today || date > max ? [] : candidateSlots(clinic, date, duration, now)
+    ).map((slot) => {
+      const start = Date.parse(slot.startsAt);
+      return {
+        ...slot,
+        available: !ranges.some((r) => r.start < start + duration * 60000 && r.end > start),
+      };
+    });
+    const count = slots.filter((slot) => slot.available).length;
+    const state =
+      date < today || date > max
+        ? "past"
+        : !clinic.workingDays.includes(weekday)
+          ? "closed"
+          : count === 0
+            ? "unavailable"
+            : count < slots.length
+              ? "limited"
+              : "available";
+    days.push({ date, state, slots });
+  }
+  return { month, days, durationMinutes: duration };
 }
