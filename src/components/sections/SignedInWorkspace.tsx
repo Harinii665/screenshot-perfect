@@ -23,6 +23,7 @@ import { ROLE_WORKSPACE, type PortalData, type PortalWorkspace } from "@/lib/por
 import { InvitationAcceptance, InvitePanel } from "./PortalInvitations";
 import { PortalAppointments } from "./PortalAppointments";
 import { PortalRegistration } from "./PortalRegistration";
+import { PortalVisitFlow } from "./PortalVisitFlow";
 
 type W = PortalWorkspace;
 type Appointment = W["appointments"][number];
@@ -147,10 +148,11 @@ function sectionDescription(section: string) {
     schedule: "Your authorised consultation schedule.",
     patients: "Patients assigned to your clinical account.",
     "patient-directory": "Patient records in this organisation.",
-    registration: "Find or register patients and optionally invite them to the patient portal.",
+    registration:
+      "Find, register and verify patients; optionally invite them to the patient portal.",
     "digital-registration": "Your recorded registration status.",
-    "check-in": "Arrival and check-in status from saved appointments.",
-    "queue-centre": "Waiting and active consultation status.",
+    "check-in": "Check in arriving patients and issue a saved queue token.",
+    "queue-centre": "Review issued queue tokens and manage waiting patients.",
     consultations: "Your authorised consultations and their recorded status.",
     "visit-status": "Follow the saved status of your upcoming and active visits.",
     "call-centre": "Stored call history and callback requests.",
@@ -194,24 +196,8 @@ function PortalSection({
         <InvitePanel workspace={w} refresh={refresh} />
       </div>
     );
-  if (section === "check-in")
-    return (
-      <AppointmentList
-        w={w}
-        appointments={w.appointments.filter((a) =>
-          ["scheduled", "confirmed", "checked_in"].includes(a.status),
-        )}
-      />
-    );
-  if (section === "queue-centre")
-    return (
-      <AppointmentList
-        w={w}
-        appointments={w.appointments.filter((a) =>
-          ["checked_in", "waiting", "in_consultation"].includes(a.status),
-        )}
-      />
-    );
+  if (section === "check-in" || section === "queue-centre")
+    return <PortalVisitFlow workspace={w} refresh={refresh} mode={section} />;
   if (section === "consultations")
     return (
       <AppointmentList
@@ -444,7 +430,7 @@ function AppointmentList({
       description={
         compact
           ? undefined
-          : "Read-only visit status · check-in and consultation actions are not connected yet."
+          : "Saved visit status · clinical consultation actions are not connected yet."
       }
     >
       {appointments.length ? (
@@ -461,6 +447,9 @@ function AppointmentList({
               <p className="mt-1 text-xs text-muted-foreground">
                 {time(a.startsAt, w)} · {a.location}
               </p>
+              {a.queueToken && (
+                <p className="mt-2 text-sm font-medium">Queue token: {a.queueToken}</p>
+              )}
             </li>
           ))}
         </ul>

@@ -109,6 +109,8 @@ it("loads the receptionist's saved patient IDs and actual departments without a 
     patient_id: patient.id,
     practitioner_id: "doctor-a",
     department_id: "department-a",
+    queue_token: i === 519 ? "Q-021" : null,
+    queue_date: i === 519 ? "2026-12-22" : null,
   }));
   const pages: [number, number][] = [];
   function query(result: unknown, recordTable = false) {
@@ -175,6 +177,9 @@ it("loads the receptionist's saved patient IDs and actual departments without a 
   expect(result.workspace?.appointments[519]).toMatchObject({
     patientName: "Arjun Test",
     patientRecordNumber: "PT-202",
+    patientId: "patient-a",
+    queueToken: "Q-021",
+    queueDate: "2026-12-22",
     practitionerName: "Dr. Elena",
     practitionerId: "doctor-a",
     departmentId: "department-a",

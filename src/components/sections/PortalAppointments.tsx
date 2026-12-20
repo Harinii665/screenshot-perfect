@@ -119,6 +119,9 @@ export function PortalAppointments({
                   · {a.location}
                   {a.departmentName && a.departmentName !== "—" ? " · " + a.departmentName : ""}
                 </p>
+                {a.queueToken && (
+                  <p className="mt-2 text-sm font-medium">Queue token: {a.queueToken}</p>
+                )}
                 {appointmentChanges(w.role, a.status).length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
                     {appointmentChanges(w.role, a.status).map((status) => (

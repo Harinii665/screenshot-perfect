@@ -14,6 +14,11 @@ import {
 import type { MonthAvailability } from "./portal-appointments";
 import { savePatientRegistration } from "./portal-registration.server";
 import { patientRegistrationSchema } from "./portal-registration";
+import {
+  verifyPortalRegistration,
+  checkInPortalVisit,
+  placePortalVisitInQueue,
+} from "./portal-visit.server";
 
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
@@ -132,4 +137,27 @@ export const getPortalAvailability = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<ActionResult<MonthAvailability>> =>
     readPortalAvailability(context.supabase, context.userId, data),
+  );
+
+export const verifyPortalPatient = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ organizationId: z.uuid(), patientId: z.uuid() }).parse(d))
+  .handler(async ({ data, context }): Promise<ActionResult> =>
+    verifyPortalRegistration(context.supabase, context.userId, data),
+  );
+
+const visitAction = z.object({ organizationId: z.uuid(), appointmentId: z.uuid() });
+
+export const checkInPortalAppointment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => visitAction.parse(d))
+  .handler(async ({ data, context }): Promise<ActionResult<{ queueToken: string }>> =>
+    checkInPortalVisit(context.supabase, context.userId, data),
+  );
+
+export const markPortalAppointmentWaiting = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => visitAction.parse(d))
+  .handler(async ({ data, context }): Promise<ActionResult> =>
+    placePortalVisitInQueue(context.supabase, context.userId, data),
   );

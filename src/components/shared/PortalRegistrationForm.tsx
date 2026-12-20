@@ -144,7 +144,7 @@ export function RegistrationForm({
         </label>
       </fieldset>
       <p className="text-xs text-muted-foreground">
-        New records are saved as Pending. Registration review is not yet connected.
+        New records are saved as Pending. Staff can review the saved registration before check-in.
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">

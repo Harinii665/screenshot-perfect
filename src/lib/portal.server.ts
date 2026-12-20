@@ -195,7 +195,7 @@ export async function loadPortal(
       db
         .from("appointments")
         .select(
-          "id, starts_at, appointment_type, status, location, patient_id, practitioner_id, department_id",
+          "id, starts_at, appointment_type, status, location, patient_id, practitioner_id, department_id, queue_token, queue_date",
           { count: "exact" },
         )
         .eq("organization_id", org)
@@ -215,6 +215,9 @@ export async function loadPortal(
       location: a.location,
       patientName: patients.get(a.patient_id)?.name ?? "—",
       patientRecordNumber: patients.get(a.patient_id)?.recordNumber ?? "",
+      patientId: a.patient_id,
+      queueToken: a.queue_token ?? null,
+      queueDate: a.queue_date ?? null,
       practitionerName: practitionerNames.get(a.practitioner_id) ?? "—",
       practitionerId: a.practitioner_id,
       departmentId: a.department_id,

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { CalendarPlus, Search, UserRoundPlus } from "lucide-react";
+import { CalendarPlus, Search, UserRoundPlus, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PortalRegistrationReview } from "@/components/shared/PortalRegistrationReview";
 import { PortalPatientDialog } from "@/components/shared/PortalPatientDialog";
 import { SectionCard } from "@/components/shared/SectionCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -23,6 +24,8 @@ export function PortalRegistration({
     mode: "registration" | "booking";
     patientId?: string;
   } | null>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const reviewPatient = w.patients.find((p) => p.id === reviewId);
   const patients = searchPatients(w.patients, query);
   const mayRegister = w.organization.isFictional && canRegisterPatient(w.role);
   const mayBook =
@@ -75,6 +78,16 @@ export function PortalRegistration({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={p.registration} />
+                  {mayRegister && p.registration !== "Complete" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={"Review registration for " + p.name + " · " + p.recordNumber}
+                      onClick={() => setReviewId(p.id)}
+                    >
+                      <ClipboardCheck aria-hidden="true" /> Review registration
+                    </Button>
+                  )}
                   {mayBook && (
                     <Button
                       variant="outline"
@@ -95,6 +108,14 @@ export function PortalRegistration({
           </p>
         )}
       </SectionCard>
+      {reviewPatient && mayRegister && (
+        <PortalRegistrationReview
+          workspace={w}
+          patient={reviewPatient}
+          onClose={() => setReviewId(null)}
+          refresh={refresh}
+        />
+      )}
       {dialog && (
         <PortalPatientDialog
           workspace={w}

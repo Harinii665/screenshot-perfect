@@ -76,6 +76,7 @@ export function filterPortalAppointments(
         a.type,
         a.departmentName ?? "",
         a.location,
+        a.queueToken ?? "",
       ]
         .join(" ")
         .toLocaleLowerCase();

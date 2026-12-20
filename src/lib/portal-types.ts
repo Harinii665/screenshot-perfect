@@ -64,6 +64,9 @@ export interface PortalWorkspace {
     patientName: string;
     practitionerName: string;
     patientRecordNumber?: string;
+    patientId?: string;
+    queueToken?: string | null;
+    queueDate?: string | null;
     practitionerId?: string;
     departmentId?: string;
     departmentName?: string;
