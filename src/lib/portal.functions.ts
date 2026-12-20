@@ -9,33 +9,51 @@ import { loadPortal, safeMessage } from "./portal.server";
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
-export const getPortal = createServerFn({ method: "GET" })
+export const getPortal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<PortalData> => loadPortal(context.supabase, context.userId));
+  .inputValidator((d) => z.object({ organizationId: z.uuid().optional() }).parse(d))
+  .handler(async ({ data, context }): Promise<PortalData> =>
+    loadPortal(context.supabase, context.userId, data.organizationId),
+  );
 
 export const acceptInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).parse(d))
   .handler(async ({ data, context }): Promise<ActionResult> => {
     const { error } = await context.supabase.rpc("accept_invitation", { p_token: data.token });
-    if (error) return { ok: false, error: safeMessage(error, "The invitation could not be accepted.") };
+    if (error)
+      return { ok: false, error: safeMessage(error, "The invitation could not be accepted.") };
     return { ok: true };
   });
 
 export const createInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({
-    organizationId: z.uuid(), email: z.email().max(254), role: z.enum(ROLES),
-    recordId: z.uuid().optional(),
-  }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({
+        organizationId: z.uuid(),
+        email: z.email().max(254),
+        role: z.enum(ROLES),
+        recordId: z.uuid().optional(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }): Promise<ActionResult<{ token: string }>> => {
     const { data: rows, error } = await context.supabase.rpc("create_invitation", {
-      p_organization_id: data.organizationId, p_email: data.email, p_role: data.role,
+      p_organization_id: data.organizationId,
+      p_email: data.email,
+      p_role: data.role,
       ...(data.role === "patient" && data.recordId ? { p_patient_id: data.recordId } : {}),
       ...(data.role === "doctor" && data.recordId ? { p_practitioner_id: data.recordId } : {}),
     });
     const token = rows?.[0]?.token;
-    if (error || !token) return { ok: false, error: error ? safeMessage(error, "The invitation could not be created.") : "The invitation could not be created." };
+    if (error || !token)
+      return {
+        ok: false,
+        error: error
+          ? safeMessage(error, "The invitation could not be created.")
+          : "The invitation could not be created.",
+      };
     return { ok: true, token };
   });
 
@@ -43,7 +61,10 @@ export const revokeInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ invitationId: z.uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<ActionResult> => {
-    const { error } = await context.supabase.rpc("revoke_invitation", { p_invitation_id: data.invitationId });
-    if (error) return { ok: false, error: safeMessage(error, "The invitation could not be revoked.") };
+    const { error } = await context.supabase.rpc("revoke_invitation", {
+      p_invitation_id: data.invitationId,
+    });
+    if (error)
+      return { ok: false, error: safeMessage(error, "The invitation could not be revoked.") };
     return { ok: true };
   });

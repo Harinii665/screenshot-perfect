@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as PortalRouteImport } from './routes/portal'
 import { Route as AppWorkspaceRouteImport } from './routes/app.$workspace'
 import { Route as AppWorkspaceIndexRouteImport } from './routes/app.$workspace.index'
 import { Route as AppWorkspaceSectionRouteImport } from './routes/app.$workspace.$section'
@@ -18,6 +19,11 @@ import { Route as AppWorkspaceSectionItemIdRouteImport } from './routes/app.$wor
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalRoute = PortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
@@ -44,6 +50,7 @@ const AppWorkspaceSectionItemIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/portal': typeof PortalRoute
   '/app/$workspace': typeof AppWorkspaceRouteWithChildren
   '/app/$workspace/$section': typeof AppWorkspaceSectionRoute
   '/app/$workspace/': typeof AppWorkspaceIndexRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/portal': typeof PortalRoute
   '/app/$workspace/$section': typeof AppWorkspaceSectionRoute
   '/app/$workspace': typeof AppWorkspaceIndexRoute
   '/app/$workspace/$section/$itemId': typeof AppWorkspaceSectionItemIdRoute
@@ -58,6 +66,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/portal': typeof PortalRoute
   '/app/$workspace': typeof AppWorkspaceRouteWithChildren
   '/app/$workspace/$section': typeof AppWorkspaceSectionRoute
   '/app/$workspace/': typeof AppWorkspaceIndexRoute
@@ -67,6 +76,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/portal'
     | '/app/$workspace'
     | '/app/$workspace/$section'
     | '/app/$workspace/'
@@ -74,12 +84,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/portal'
     | '/app/$workspace/$section'
     | '/app/$workspace'
     | '/app/$workspace/$section/$itemId'
   id:
     | '__root__'
     | '/'
+    | '/portal'
     | '/app/$workspace'
     | '/app/$workspace/$section'
     | '/app/$workspace/'
@@ -88,6 +100,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  PortalRoute: typeof PortalRoute
   AppWorkspaceRoute: typeof AppWorkspaceRouteWithChildren
 }
 
@@ -98,6 +111,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal': {
+      id: '/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof PortalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/$workspace': {
@@ -149,6 +169,7 @@ const AppWorkspaceRouteWithChildren = AppWorkspaceRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  PortalRoute: PortalRoute,
   AppWorkspaceRoute: AppWorkspaceRouteWithChildren,
 }
 export const routeTree = rootRouteImport

@@ -25,20 +25,77 @@ export interface PortalAnalytics {
 export interface PortalWorkspace {
   organization: { id: string; name: string; isFictional: boolean };
   role: AppRole;
-  clinic: { name: string; timezone: string; opensAt: string; closesAt: string; workingDays: number[]; languages: string[] } | null;
+  clinic: {
+    name: string;
+    timezone: string;
+    opensAt: string;
+    closesAt: string;
+    workingDays: number[];
+    languages: string[];
+  } | null;
   practitioners: { id: string; name: string; specialty: string; hasAccount: boolean }[];
-  patients: { id: string; recordNumber: string; name: string; phone: string | null; email: string | null; registration: string; hasAccount: boolean }[];
-  appointments: { id: string; startsAt: string; type: string; status: string; location: string; patientName: string; practitionerName: string }[];
-  calls: { id: string; startedAt: string; language: string; status: string; category: string; outcome: string | null; handoverNotes: string | null }[];
-  callbacks: { id: string; callerName: string; callerPhone: string; reason: string | null; preferredTime: string | null; status: string }[];
+  patients: {
+    id: string;
+    recordNumber: string;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    registration: string;
+    hasAccount: boolean;
+  }[];
+  appointments: {
+    id: string;
+    startsAt: string;
+    type: string;
+    status: string;
+    location: string;
+    patientName: string;
+    practitionerName: string;
+  }[];
+  calls: {
+    id: string;
+    startedAt: string;
+    language: string;
+    status: string;
+    category: string;
+    outcome: string | null;
+    handoverNotes: string | null;
+  }[];
+  callbacks: {
+    id: string;
+    callerName: string;
+    callerPhone: string;
+    reason: string | null;
+    preferredTime: string | null;
+    status: string;
+  }[];
   analytics: PortalAnalytics | null;
   members: { id: string; name: string; email: string; role: AppRole; isActive: boolean }[];
-  invitations: { id: string; email: string; role: AppRole; expiresAt: string; state: "Pending" | "Accepted" | "Revoked" | "Expired" }[];
-  audit: { id: string; createdAt: string; action: string; resource: string; actorRole: string | null }[];
+  invitations: {
+    id: string;
+    email: string;
+    role: AppRole;
+    expiresAt: string;
+    state: "Pending" | "Accepted" | "Revoked" | "Expired";
+  }[];
+  audit: {
+    id: string;
+    createdAt: string;
+    action: string;
+    resource: string;
+    actorRole: string | null;
+  }[];
+}
+
+export interface PortalMembership {
+  organizationId: string;
+  name: string;
+  role: AppRole;
 }
 
 export interface PortalData {
   profile: { id: string; email: string; name: string };
+  memberships: PortalMembership[];
   workspace: PortalWorkspace | null;
 }
 

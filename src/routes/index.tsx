@@ -30,11 +30,16 @@ function Landing() {
       <header className="border-b bg-card">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Logo />
-          <Button asChild size="sm">
-            <Link to="/app/$workspace" params={{ workspace: "patient" }}>
-              Explore Demo
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link to="/portal">Sign in</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/app/$workspace" params={{ workspace: "patient" }}>
+                Explore Demo
+              </Link>
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -54,6 +59,9 @@ function Landing() {
             professionals and operational teams together.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
+            <Button asChild size="lg" variant="outline">
+              <Link to="/portal">Sign in to your organisation</Link>
+            </Button>
             <Button asChild size="lg">
               <Link to="/app/$workspace" params={{ workspace: "patient" }}>
                 Explore Demo <ArrowRight aria-hidden="true" />
@@ -61,7 +69,8 @@ function Landing() {
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            The demo uses fictional data only and has no real sign-in.
+            Explore a fictional workflow without an account, or sign in to a private test
+            organisation.
           </p>
         </section>
 
@@ -110,8 +119,8 @@ function Landing() {
               Responsible AI and human oversight
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              AI in Sevanya organises existing information into drafts that are clearly labelled
-              and must be reviewed by a person. It does not diagnose, prescribe, triage or recommend
+              AI in Sevanya organises existing information into drafts that are clearly labelled and
+              must be reviewed by a person. It does not diagnose, prescribe, triage or recommend
               treatment.
             </p>
           </div>
