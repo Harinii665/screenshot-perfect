@@ -1,0 +1,633 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import {
+  Activity,
+  CalendarDays,
+  ClipboardList,
+  FlaskConical,
+  PhoneCall,
+  RefreshCw,
+  Stethoscope,
+  Users,
+} from "lucide-react";
+import { AppSidebar } from "@/components/layout/AppSidebar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionCard } from "@/components/shared/SectionCard";
+import { MetricCard } from "@/components/shared/MetricCard";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { initials } from "@/lib/format";
+import { activePortalSection, signedInWorkspace } from "@/lib/portal-navigation";
+import { ROLE_WORKSPACE, type PortalData, type PortalWorkspace } from "@/lib/portal-types";
+import { InvitationAcceptance, InvitePanel } from "./PortalInvitations";
+
+type W = PortalWorkspace;
+type Appointment = W["appointments"][number];
+
+const title = (s: string) =>
+  s ? s.charAt(0).toUpperCase() + s.slice(1).replaceAll("_", " ") : "Unknown";
+const time = (value: string, w: W) =>
+  new Date(value).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: w.clinic?.timezone ?? "Asia/Kolkata",
+  });
+
+export function SignedInWorkspace({
+  data,
+  workspace: w,
+  refresh,
+  switchOrganisation,
+  acceptRefresh,
+  signOut,
+  authError,
+}: {
+  data: PortalData;
+  workspace: W;
+  refresh: () => void;
+  switchOrganisation: (id: string) => void;
+  acceptRefresh: () => void;
+  signOut: () => Promise<void>;
+  authError: string;
+}) {
+  const search = useSearch({ from: "/portal" });
+  const name = data.profile.name || data.profile.email;
+  const workspace = signedInWorkspace(w.role, name, w.organization.name);
+  const section = activePortalSection(workspace, search.section);
+  const navigation = workspace.nav.find((n) => n.slug === section)!;
+
+  return (
+    <SidebarProvider>
+      <AppSidebar workspace={workspace} portal={{ section }} />
+      <SidebarInset className="min-w-0 bg-background">
+        <div className="flex items-center justify-center gap-2 border-b border-warning/25 bg-warning/10 px-4 py-1.5 text-center text-xs text-warning">
+          <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+          <p>
+            <strong>Private test workspace</strong> — fictional records only. Public demo data is
+            separate.
+          </p>
+        </div>
+        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:px-4 sm:min-h-14">
+          <SidebarTrigger aria-label="Toggle navigation" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">
+              {workspace.name} <span className="text-muted-foreground">/ {navigation.label}</span>
+            </p>
+            <p className="truncate text-xs text-muted-foreground">{w.organization.name}</p>
+          </div>
+          {data.memberships.length > 1 && (
+            <label className="flex min-w-0 max-w-full items-center gap-1">
+              <span className="sr-only">Switch organisation</span>
+              <select
+                className="max-w-44 truncate rounded-md border bg-background p-2 text-xs sm:max-w-60"
+                aria-label="Switch organisation"
+                value={w.organization.id}
+                onChange={(e) => switchOrganisation(e.target.value)}
+              >
+                {data.memberships.map((m) => (
+                  <option key={m.organizationId} value={m.organizationId}>
+                    {m.name} · {ROLE_WORKSPACE[m.role]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <Avatar className="size-8">
+            <AvatarFallback className="bg-primary text-xs text-primary-foreground">
+              {initials(name)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="hidden max-w-44 leading-tight lg:block">
+            <p className="truncate text-sm font-medium">{name}</p>
+            <p className="truncate text-xs text-muted-foreground">{workspace.name}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={signOut}>
+            Sign out
+          </Button>
+        </header>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+          {authError && (
+            <p role="alert" className="mb-4 text-sm text-destructive">
+              {authError}
+            </p>
+          )}
+          <PageHeader
+            title={section ? navigation.label : workspace.name}
+            description={
+              section
+                ? sectionDescription(section)
+                : w.organization.name + " · " + (w.clinic?.name ?? "Clinic not configured")
+            }
+            actions={
+              <Button variant="outline" size="sm" onClick={refresh}>
+                <RefreshCw aria-hidden="true" /> Refresh records
+              </Button>
+            }
+          />
+          <PortalSection
+            key={section}
+            section={section}
+            w={w}
+            data={data}
+            refresh={refresh}
+            acceptRefresh={acceptRefresh}
+          />
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+function sectionDescription(section: string) {
+  const descriptions: Record<string, string> = {
+    appointments: "Appointments saved in this organisation's database.",
+    schedule: "Your authorised consultation schedule.",
+    patients: "Patients assigned to your clinical account.",
+    "patient-directory": "Patient records in this organisation.",
+    registration: "Review registered patients and invite them to the patient portal.",
+    "digital-registration": "Your recorded registration status.",
+    "check-in": "Arrival and check-in status from saved appointments.",
+    "queue-centre": "Waiting and active consultation status.",
+    consultations: "Your authorised consultations and their recorded status.",
+    "visit-status": "Follow the saved status of your upcoming and active visits.",
+    "call-centre": "Stored call history and callback requests.",
+    enquiries: "Stored callback requests.",
+    organisations: "Your current authorised organisation and clinic.",
+    users: "Manage invitations and review organisation membership.",
+    "roles-permissions": "Review the roles available within this organisation.",
+    practitioners: "Practitioners in this organisation.",
+    "scheduling-policies": "Current clinic hours, working days and supported languages.",
+    "audit-logs": "Recent administrative and workflow events for this organisation.",
+    "appointment-analytics": "Saved appointment totals and status breakdown.",
+    "patient-flow-analytics": "Recorded patient flow indicators.",
+    "call-analytics": "Stored call outcomes and open callbacks.",
+  };
+  return descriptions[section];
+}
+
+function PortalSection({
+  section,
+  w,
+  data,
+  refresh,
+  acceptRefresh,
+}: {
+  section: string;
+  w: W;
+  data: PortalData;
+  refresh: () => void;
+  acceptRefresh: () => void;
+}) {
+  if (section === "") return <Dashboard w={w} />;
+  if (section === "appointments" || section === "schedule")
+    return <AppointmentList w={w} appointments={w.appointments} />;
+  if (
+    section === "patients" ||
+    section === "patient-directory" ||
+    section === "digital-registration"
+  )
+    return <PatientList w={w} />;
+  if (section === "registration")
+    return (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PatientList w={w} />
+        <InvitePanel workspace={w} refresh={refresh} />
+      </div>
+    );
+  if (section === "check-in")
+    return (
+      <AppointmentList
+        w={w}
+        appointments={w.appointments.filter((a) =>
+          ["scheduled", "confirmed", "checked_in"].includes(a.status),
+        )}
+      />
+    );
+  if (section === "queue-centre")
+    return (
+      <AppointmentList
+        w={w}
+        appointments={w.appointments.filter((a) =>
+          ["checked_in", "waiting", "in_consultation"].includes(a.status),
+        )}
+      />
+    );
+  if (section === "consultations")
+    return (
+      <AppointmentList
+        w={w}
+        appointments={w.appointments.filter((a) =>
+          ["checked_in", "waiting", "in_consultation", "completed"].includes(a.status),
+        )}
+      />
+    );
+  if (section === "visit-status")
+    return (
+      <AppointmentList
+        w={w}
+        appointments={w.appointments.filter(
+          (a) => !["cancelled", "completed", "no_show"].includes(a.status),
+        )}
+      />
+    );
+  if (section === "call-centre")
+    return (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CallList w={w} />
+        <CallbackList w={w} />
+      </div>
+    );
+  if (section === "enquiries") return <CallbackList w={w} />;
+  if (section === "organisations" || section === "scheduling-policies") return <Clinic w={w} />;
+  if (section === "practitioners") return <Practitioners w={w} />;
+  if (section === "users")
+    return (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Members w={w} />
+        <InvitePanel workspace={w} refresh={refresh} />
+      </div>
+    );
+  if (section === "roles-permissions")
+    return (
+      <SectionCard
+        title="Organisation roles"
+        description="These are the existing role assignments, not editable permission templates."
+      >
+        <div className="space-y-4">
+          {(Object.keys(ROLE_WORKSPACE) as W["role"][]).map((role) => (
+            <div key={role} className="flex items-center justify-between border-b pb-2 text-sm">
+              <span>{ROLE_WORKSPACE[role]}</span>
+              <StatusBadge
+                status={w.members.filter((m) => m.role === role && m.isActive).length + " active"}
+                tone="neutral"
+              />
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+    );
+  if (section === "audit-logs") return <Audit w={w} />;
+  if (section.endsWith("-analytics")) return <Analytics w={w} section={section} />;
+  // Account pages preserve invitation acceptance for authorised users in every role.
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <SectionCard title="Your account">
+        <p className="font-medium">{data.profile.name}</p>
+        <p className="text-sm text-muted-foreground">{data.profile.email}</p>
+        <p className="mt-3 text-sm">
+          {ROLE_WORKSPACE[w.role]} · {w.organization.name}
+        </p>
+        <Button asChild variant="outline" className="mt-4">
+          <Link to="/app/$workspace" params={{ workspace: "patient" }}>
+            Explore public demo separately
+          </Link>
+        </Button>
+      </SectionCard>
+      <InvitationAcceptance refresh={acceptRefresh} />
+    </div>
+  );
+}
+
+function Dashboard({ w }: { w: W }) {
+  const staff = w.role === "operations_staff" || w.role === "administrator";
+  const workspace = signedInWorkspace(w.role, "", w.organization.name);
+  const shortcuts = workspace.nav
+    .filter((n) => n.slug && !["account", "profile-settings", "settings"].includes(n.slug))
+    .slice(0, 4);
+  return (
+    <div className="space-y-5">
+      {w.analytics ? (
+        <Analytics w={w} section="dashboard" />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Visible appointments"
+            value={w.appointments.length}
+            icon={CalendarDays}
+          />
+          <MetricCard
+            label={w.role === "patient" ? "Your linked records" : "Visible patients"}
+            value={w.patients.length}
+            icon={Users}
+          />
+          <MetricCard label="Practitioners" value={w.practitioners.length} icon={Stethoscope} />
+          <MetricCard
+            label={staff ? "Open callbacks" : "Active visits"}
+            value={
+              staff
+                ? w.callbacks.filter((c) => ["pending", "assigned"].includes(c.status)).length
+                : w.appointments.filter((a) =>
+                    ["checked_in", "waiting", "in_consultation"].includes(a.status),
+                  ).length
+            }
+            icon={staff ? PhoneCall : Activity}
+          />
+        </div>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {shortcuts.map((n) => (
+          <Link
+            key={n.slug}
+            to="/portal"
+            search={{ section: n.slug }}
+            className="flex items-center gap-3 rounded-xl border bg-card p-4 text-sm font-medium hover:border-primary/40"
+          >
+            <n.icon className="size-5 text-primary" />
+            {n.label}
+          </Link>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Clinic w={w} />
+        {w.role !== "management" ? (
+          <AppointmentList
+            w={w}
+            appointments={w.appointments.slice(0, 5)}
+            heading="Recent loaded appointments"
+            compact
+          />
+        ) : (
+          <Practitioners w={w} />
+        )}
+      </div>
+      {staff && <CallbackList w={w} />}
+    </div>
+  );
+}
+
+function Empty({ children }: { children: string }) {
+  return (
+    <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{children}</p>
+  );
+}
+function Clinic({ w }: { w: W }) {
+  return (
+    <SectionCard title={w.clinic?.name ?? "Organisation"} description={w.organization.name}>
+      <div className="space-y-3 text-sm">
+        <StatusBadge status={ROLE_WORKSPACE[w.role]} tone="info" />
+        {w.clinic && (
+          <>
+            <p>
+              <strong>Opening hours:</strong> {w.clinic.opensAt}–{w.clinic.closesAt}
+            </p>
+            <p>
+              <strong>Timezone:</strong> {w.clinic.timezone}
+            </p>
+            <p>
+              <strong>Working days:</strong>{" "}
+              {w.clinic.workingDays
+                .map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d])
+                .join(", ")}
+            </p>
+            <p>
+              <strong>Languages:</strong> {w.clinic.languages.join(", ")}
+            </p>
+          </>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+function Practitioners({ w }: { w: W }) {
+  return (
+    <SectionCard title="Practitioners">
+      {w.practitioners.length ? (
+        <ul className="divide-y text-sm">
+          {w.practitioners.map((p) => (
+            <li key={p.id} className="py-3">
+              <p className="font-medium">{p.name}</p>
+              <p className="text-muted-foreground">{p.specialty}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No practitioners available.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function PatientList({ w }: { w: W }) {
+  return (
+    <SectionCard title={w.role === "patient" ? "Your patient record" : "Patient directory"}>
+      {w.patients.length ? (
+        <ul className="divide-y text-sm">
+          {w.patients.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div>
+                <p className="font-medium">{p.name}</p>
+                <p className="text-xs text-muted-foreground">{p.recordNumber}</p>
+              </div>
+              <StatusBadge status={p.registration} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No authorised patient records.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function AppointmentList({
+  w,
+  appointments,
+  heading = "Appointments",
+  compact = false,
+}: {
+  w: W;
+  appointments: Appointment[];
+  heading?: string;
+  compact?: boolean;
+}) {
+  return (
+    <SectionCard
+      title={heading}
+      description={
+        compact ? undefined : "Read-only records · booking and visit actions are not connected yet."
+      }
+    >
+      {appointments.length ? (
+        <ul className="space-y-2">
+          {appointments.map((a) => (
+            <li key={a.id} className="rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="font-medium">{a.type}</p>
+                <StatusBadge status={title(a.status)} />
+              </div>
+              <p className="text-muted-foreground">
+                {a.patientName} · {a.practitionerName}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {time(a.startsAt, w)} · {a.location}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No matching authorised appointments.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function CallList({ w }: { w: W }) {
+  return (
+    <SectionCard title="Call history">
+      {w.calls.length ? (
+        <ul className="divide-y text-sm">
+          {w.calls.map((c) => (
+            <li key={c.id} className="space-y-1 py-3">
+              <div className="flex flex-wrap justify-between gap-2">
+                <p className="font-medium">
+                  {title(c.category)} · {c.language}
+                </p>
+                <StatusBadge status={title(c.status)} />
+              </div>
+              <p className="text-muted-foreground">
+                {time(c.startedAt, w)} · {title(c.outcome ?? "in progress")}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No saved calls.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function CallbackList({ w }: { w: W }) {
+  return (
+    <SectionCard title="Callback requests">
+      {w.callbacks.length ? (
+        <ul className="divide-y text-sm">
+          {w.callbacks.map((c) => (
+            <li key={c.id} className="space-y-1 py-3">
+              <div className="flex justify-between gap-2">
+                <p className="font-medium">{c.callerName}</p>
+                <StatusBadge status={title(c.status)} />
+              </div>
+              {c.reason && <p className="text-muted-foreground">{c.reason}</p>}
+              {c.preferredTime && (
+                <p className="text-xs text-muted-foreground">{c.preferredTime}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No callback requests.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function Members({ w }: { w: W }) {
+  return (
+    <SectionCard title="Organisation members">
+      <ul className="divide-y text-sm">
+        {w.members.map((m) => (
+          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div>
+              <p className="font-medium">{m.name || m.email}</p>
+              <p className="text-muted-foreground">{ROLE_WORKSPACE[m.role]}</p>
+            </div>
+            <StatusBadge
+              status={m.isActive ? "Active" : "Inactive"}
+              tone={m.isActive ? "success" : "neutral"}
+            />
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
+  );
+}
+function Audit({ w }: { w: W }) {
+  return (
+    <SectionCard title="Audit trail">
+      {w.audit.length ? (
+        <ul className="divide-y text-sm">
+          {w.audit.map((a) => (
+            <li key={a.id} className="py-3">
+              <p className="font-medium">{a.action}</p>
+              <p className="text-xs text-muted-foreground">
+                {time(a.createdAt, w)} · {a.resource}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No recorded audit events.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function Breakdown({ heading, values }: { heading: string; values: Record<string, number> }) {
+  const total = Object.values(values).reduce((a, b) => a + b, 0);
+  return (
+    <SectionCard title={heading}>
+      {total ? (
+        <div className="space-y-3">
+          {Object.entries(values).map(([key, value]) => (
+            <div key={key}>
+              <div className="mb-1 flex justify-between text-sm">
+                <span>{title(key)}</span>
+                <strong>{value}</strong>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: (100 * value) / total + "%" }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty>No recorded activity.</Empty>
+      )}
+    </SectionCard>
+  );
+}
+function Analytics({ w, section }: { w: W; section: string }) {
+  const a = w.analytics;
+  if (!a) return <Empty>No authorised analytics.</Empty>;
+  if (section === "appointment-analytics")
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <MetricCard label="Appointments" value={a.appointmentsTotal} icon={CalendarDays} />
+          <MetricCard label="No-show rate" value={a.noShowRatePercent + "%"} icon={Activity} />
+        </div>
+        <Breakdown heading="Appointment statuses" values={a.appointmentsByStatus} />
+      </div>
+    );
+  if (section === "patient-flow-analytics")
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <MetricCard
+            label="Average recorded wait"
+            value={a.averageWaitMinutes + " min"}
+            icon={Activity}
+          />
+          <MetricCard label="Registered patients" value={a.registeredPatients} icon={Users} />
+        </div>
+        <Breakdown heading="Appointment statuses" values={a.appointmentsByStatus} />
+      </div>
+    );
+  if (section === "call-analytics")
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <MetricCard label="Calls" value={a.callsTotal} icon={PhoneCall} />
+          <MetricCard label="Open callbacks" value={a.openCallbacks} icon={ClipboardList} />
+        </div>
+        <Breakdown heading="Call outcomes" values={a.callsByOutcome} />
+      </div>
+    );
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <MetricCard label="Appointments" value={a.appointmentsTotal} icon={CalendarDays} />
+      <MetricCard label="Registered patients" value={a.registeredPatients} icon={Users} />
+      <MetricCard label="Active practitioners" value={a.activePractitioners} icon={Stethoscope} />
+      <MetricCard label="Open callbacks" value={a.openCallbacks} icon={PhoneCall} />
+    </div>
+  );
+}

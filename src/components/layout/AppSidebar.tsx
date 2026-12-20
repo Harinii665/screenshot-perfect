@@ -2,17 +2,33 @@ import { Link, useParams } from "@tanstack/react-router";
 
 import { LogoMark } from "@/components/brand/Logo";
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
-  SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { Workspace } from "@/lib/workspaces";
 
 import { SectionLink } from "./SectionLink";
 
-export function AppSidebar({ workspace }: { workspace: Workspace }) {
+export function AppSidebar({
+  workspace,
+  portal,
+}: {
+  workspace: Workspace;
+  portal?: { section: string };
+}) {
   const params = useParams({ strict: false });
-  const active = params.section ?? "";
+  const active = portal ? portal.section : (params.section ?? "");
   const { setOpenMobile } = useSidebar();
 
   return (
@@ -21,7 +37,7 @@ export function AppSidebar({ workspace }: { workspace: Workspace }) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip="Sevanya home">
-              <Link to="/">
+              <Link to={portal ? "/portal" : "/"}>
                 <LogoMark />
                 <span className="grid min-w-0 leading-tight">
                   <span className="truncate text-sm font-semibold">
@@ -42,14 +58,25 @@ export function AppSidebar({ workspace }: { workspace: Workspace }) {
               {workspace.nav.map((nav) => (
                 <SidebarMenuItem key={nav.slug || "dashboard"}>
                   <SidebarMenuButton asChild isActive={active === nav.slug} tooltip={nav.label}>
-                    <SectionLink
-                      workspace={workspace.id}
-                      section={nav.slug}
-                      onClick={() => setOpenMobile(false)}
-                    >
-                      <nav.icon aria-hidden="true" />
-                      <span>{nav.label}</span>
-                    </SectionLink>
+                    {portal ? (
+                      <Link
+                        to="/portal"
+                        search={nav.slug ? { section: nav.slug } : {}}
+                        onClick={() => setOpenMobile(false)}
+                      >
+                        <nav.icon aria-hidden="true" />
+                        <span>{nav.label}</span>
+                      </Link>
+                    ) : (
+                      <SectionLink
+                        workspace={workspace.id}
+                        section={nav.slug}
+                        onClick={() => setOpenMobile(false)}
+                      >
+                        <nav.icon aria-hidden="true" />
+                        <span>{nav.label}</span>
+                      </SectionLink>
+                    )}
                   </SidebarMenuButton>
                   {!nav.ready && (
                     <SidebarMenuBadge className="text-[10px] font-normal text-muted-foreground">
@@ -64,8 +91,14 @@ export function AppSidebar({ workspace }: { workspace: Workspace }) {
       </SidebarContent>
       <SidebarFooter className="border-t group-data-[collapsible=icon]:hidden">
         <p className="px-2 py-1 text-xs leading-relaxed text-muted-foreground">
-          Screens marked <span className="font-medium text-foreground">Planned</span> are labelled
-          previews and are not implemented yet.
+          {portal ? (
+            "Only database-connected sections are shown. Fictional records only."
+          ) : (
+            <>
+              Screens marked <span className="font-medium text-foreground">Planned</span> are
+              labelled previews and are not implemented yet.
+            </>
+          )}
         </p>
       </SidebarFooter>
       <SidebarRail />

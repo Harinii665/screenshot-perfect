@@ -1,0 +1,69 @@
+import { CalendarDays, PhoneCall, Settings, Users } from "lucide-react";
+import { ROLE_WORKSPACE, type AppRole } from "./portal-types";
+import { getWorkspace, type NavItem, type Workspace, type WorkspaceId } from "./workspaces";
+
+const ids: Record<AppRole, WorkspaceId> = {
+  patient: "patient",
+  doctor: "clinical",
+  operations_staff: "operations",
+  management: "management",
+  administrator: "admin",
+};
+
+// Only sections actually connected to the signed-in database are exposed here.
+// The public demo's readiness flags and persona are not authorization decisions.
+const sections: Record<AppRole, readonly string[]> = {
+  patient: ["", "appointments", "digital-registration", "visit-status", "profile-settings"],
+  doctor: ["", "schedule", "patients", "consultations", "settings"],
+  operations_staff: [
+    "",
+    "appointments",
+    "registration",
+    "check-in",
+    "queue-centre",
+    "call-centre",
+    "enquiries",
+  ],
+  management: ["", "appointment-analytics", "patient-flow-analytics", "call-analytics"],
+  administrator: [
+    "",
+    "organisations",
+    "users",
+    "roles-permissions",
+    "practitioners",
+    "scheduling-policies",
+    "audit-logs",
+  ],
+};
+
+const extra = (slug: string, label: string, icon: NavItem["icon"]): NavItem => ({
+  slug,
+  label,
+  icon,
+  module: "M7",
+  summary: "",
+  ready: true,
+});
+
+export function signedInWorkspace(role: AppRole, name: string, organisation: string): Workspace {
+  const original = getWorkspace(ids[role])!;
+  const nav = original.nav
+    .filter((item) => sections[role].includes(item.slug))
+    .map((item) => ({ ...item, ready: true }));
+  if (role === "administrator") {
+    nav.splice(
+      nav.length - 1,
+      0,
+      extra("patient-directory", "Patient directory", Users),
+      extra("appointments", "Appointments", CalendarDays),
+      extra("call-centre", "Call Centre", PhoneCall),
+    );
+  }
+  if (role !== "patient" && role !== "doctor")
+    nav.push(extra("account", "Account and invitations", Settings));
+  return { ...original, name: ROLE_WORKSPACE[role], persona: { name, role: organisation }, nav };
+}
+
+export function activePortalSection(workspace: Workspace, requested: string | undefined): string {
+  return workspace.nav.some((item) => item.slug === requested) ? requested! : "";
+}
