@@ -26,6 +26,7 @@ export type Database = {
           organization_id: string
           patient_id: string
           practitioner_id: string
+          queue_date: string | null
           queue_token: string | null
           starts_at: string | null
           status: Database["public"]["Enums"]["appointment_status"]
@@ -45,6 +46,7 @@ export type Database = {
           organization_id: string
           patient_id: string
           practitioner_id: string
+          queue_date?: string | null
           queue_token?: string | null
           starts_at?: never
           status?: Database["public"]["Enums"]["appointment_status"]
@@ -63,6 +65,7 @@ export type Database = {
           organization_id?: string
           patient_id?: string
           practitioner_id?: string
+          queue_date?: string | null
           queue_token?: string | null
           starts_at?: never
           status?: Database["public"]["Enums"]["appointment_status"]
@@ -716,6 +719,14 @@ export type Database = {
         }
         Returns: string
       }
+      check_in_appointment: {
+        Args: { p_appointment_id: string; p_organization_id: string }
+        Returns: {
+          appointment_id: string
+          queue_token: string
+          status: Database["public"]["Enums"]["appointment_status"]
+        }[]
+      }
       create_invitation: {
         Args: {
           p_email: string
@@ -780,6 +791,10 @@ export type Database = {
           p_status: Database["public"]["Enums"]["appointment_status"]
         }
         Returns: Database["public"]["Enums"]["appointment_status"]
+      }
+      verify_patient_registration: {
+        Args: { p_organization_id: string; p_patient_id: string }
+        Returns: string
       }
     }
     Enums: {
