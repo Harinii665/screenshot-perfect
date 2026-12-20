@@ -24,6 +24,7 @@ import { InvitationAcceptance, InvitePanel } from "./PortalInvitations";
 import { PortalAppointments } from "./PortalAppointments";
 import { PortalRegistration } from "./PortalRegistration";
 import { PortalVisitFlow } from "./PortalVisitFlow";
+import { PortalConsultations } from "./PortalConsultations";
 
 type W = PortalWorkspace;
 type Appointment = W["appointments"][number];
@@ -153,7 +154,7 @@ function sectionDescription(section: string) {
     "digital-registration": "Your recorded registration status.",
     "check-in": "Check in arriving patients and issue a saved queue token.",
     "queue-centre": "Review issued queue tokens and manage waiting patients.",
-    consultations: "Your authorised consultations and their recorded status.",
+    consultations: "Review assigned arrivals, start and complete consultations.",
     "visit-status": "Follow the saved status of your upcoming and active visits.",
     "call-centre": "Stored call history and callback requests.",
     enquiries: "Stored callback requests.",
@@ -198,23 +199,23 @@ function PortalSection({
     );
   if (section === "check-in" || section === "queue-centre")
     return <PortalVisitFlow workspace={w} refresh={refresh} mode={section} />;
-  if (section === "consultations")
-    return (
-      <AppointmentList
-        w={w}
-        appointments={w.appointments.filter((a) =>
-          ["checked_in", "waiting", "in_consultation", "completed"].includes(a.status),
-        )}
-      />
-    );
+  if (section === "consultations") return <PortalConsultations workspace={w} refresh={refresh} />;
   if (section === "visit-status")
     return (
-      <AppointmentList
-        w={w}
-        appointments={w.appointments.filter(
-          (a) => !["cancelled", "completed", "no_show"].includes(a.status),
-        )}
-      />
+      <div className="space-y-4">
+        <AppointmentList
+          w={w}
+          appointments={w.appointments.filter(
+            (a) => !["cancelled", "completed", "no_show"].includes(a.status),
+          )}
+          heading="Upcoming and active visits"
+        />
+        <AppointmentList
+          w={w}
+          appointments={w.appointments.filter((a) => a.status === "completed").slice(0, 10)}
+          heading="Recently completed visits"
+        />
+      </div>
     );
   if (section === "call-centre")
     return (

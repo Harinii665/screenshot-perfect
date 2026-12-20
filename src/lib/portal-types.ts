@@ -34,6 +34,7 @@ export interface PortalWorkspace {
     languages: string[];
   } | null;
   departments?: { id: string; name: string }[];
+  ownPractitionerIds?: string[];
   appointmentsTotal?: number;
   patientsTotal?: number;
   practitioners: {

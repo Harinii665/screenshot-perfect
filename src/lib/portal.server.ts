@@ -127,6 +127,13 @@ export async function loadPortal(
       languages: clinicRes.data.supported_languages,
     },
     departments: deptRes.data ?? [],
+    ...(role === "doctor"
+      ? {
+          ownPractitionerIds: (practRes.data ?? [])
+            .filter((p) => p.profile_id === userId && p.is_active)
+            .map((p) => p.id),
+        }
+      : {}),
     practitioners: (practRes.data ?? []).map((p) => ({
       id: p.id,
       name: p.display_name,

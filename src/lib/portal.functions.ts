@@ -14,6 +14,7 @@ import {
 import type { MonthAvailability } from "./portal-appointments";
 import { savePatientRegistration } from "./portal-registration.server";
 import { patientRegistrationSchema } from "./portal-registration";
+import { savePortalConsultationChange } from "./portal-consultation.server";
 import {
   verifyPortalRegistration,
   checkInPortalVisit,
@@ -160,4 +161,13 @@ export const markPortalAppointmentWaiting = createServerFn({ method: "POST" })
   .inputValidator((d) => visitAction.parse(d))
   .handler(async ({ data, context }): Promise<ActionResult> =>
     placePortalVisitInQueue(context.supabase, context.userId, data),
+  );
+
+export const changePortalConsultation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    visitAction.extend({ status: z.enum(["in_consultation", "completed"]) }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult> =>
+    savePortalConsultationChange(context.supabase, context.userId, data),
   );
