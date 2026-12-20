@@ -46,6 +46,7 @@ export interface PortalWorkspace {
     id: string;
     recordNumber: string;
     name: string;
+    birthDate?: string;
     phone: string | null;
     email: string | null;
     registration: string;

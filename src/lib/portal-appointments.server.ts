@@ -7,7 +7,8 @@ import {
   type BookingRequest,
 } from "./portal-appointments";
 import { safeMessage } from "./portal.server";
-import type { ActionResult, AppRole } from "./portal-types";
+import type { ActionResult } from "./portal-types";
+import { authorizedPortalRole } from "./portal-access.server";
 
 type Db = SupabaseClient<Database>;
 const denied = {
@@ -15,29 +16,12 @@ const denied = {
   error: "This action is not available for your organisation or account.",
 } as const;
 
-// Use the signed-in caller's client; never use a service key or trust a client-supplied role.
-// Keep this prototype fictional even though the underlying database supports other organisations.
-async function authorizedRole(db: Db, userId: string, org: string): Promise<AppRole | null> {
-  const [membership, organization] = await Promise.all([
-    db
-      .from("organization_memberships")
-      .select("role")
-      .eq("organization_id", org)
-      .eq("profile_id", userId)
-      .eq("is_active", true)
-      .maybeSingle(),
-    db.from("organizations").select("is_fictional").eq("id", org).maybeSingle(),
-  ]);
-  if (membership.error || organization.error || !organization.data?.is_fictional) return null;
-  return membership.data?.role ?? null;
-}
-
 export async function savePortalBooking(
   db: Db,
   userId: string,
   input: BookingRequest,
 ): Promise<ActionResult<{ appointmentId: string }>> {
-  const role = await authorizedRole(db, userId, input.organizationId);
+  const role = await authorizedPortalRole(db, userId, input.organizationId);
   if (!role || !canBook(role)) return denied;
   // RPC validates patient ownership, clinic, hours, active practitioner and conflicts,
   // and writes the audit record in the same transaction as the new appointment.
@@ -63,7 +47,7 @@ export async function savePortalAppointmentChange(
   userId: string,
   input: AppointmentChangeRequest,
 ): Promise<ActionResult> {
-  const role = await authorizedRole(db, userId, input.organizationId);
+  const role = await authorizedPortalRole(db, userId, input.organizationId);
   if (!role || !canBook(role)) return denied;
   // Reject an appointment ID belonging to another organisation, even if the caller is
   // a member of that other organisation. RLS also filters these results by identity.

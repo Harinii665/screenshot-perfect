@@ -7,6 +7,9 @@ import type { ActionResult, PortalData } from "./portal-types";
 import { loadPortal, safeMessage } from "./portal.server";
 import { savePortalBooking, savePortalAppointmentChange } from "./portal-appointments.server";
 
+import { savePatientRegistration } from "./portal-registration.server";
+import { patientRegistrationSchema } from "./portal-registration";
+
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
@@ -100,4 +103,12 @@ export const changePortalAppointment = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<ActionResult> =>
     savePortalAppointmentChange(context.supabase, context.userId, data),
+  );
+
+export const registerPortalPatient = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => patientRegistrationSchema.parse(d))
+  .handler(
+    async ({ data, context }): Promise<ActionResult<{ patientId: string; recordNumber: string }>> =>
+      savePatientRegistration(context.supabase, context.userId, data),
   );

@@ -22,6 +22,7 @@ import { activePortalSection, signedInWorkspace } from "@/lib/portal-navigation"
 import { ROLE_WORKSPACE, type PortalData, type PortalWorkspace } from "@/lib/portal-types";
 import { InvitationAcceptance, InvitePanel } from "./PortalInvitations";
 import { PortalAppointments } from "./PortalAppointments";
+import { PortalRegistration } from "./PortalRegistration";
 
 type W = PortalWorkspace;
 type Appointment = W["appointments"][number];
@@ -146,7 +147,7 @@ function sectionDescription(section: string) {
     schedule: "Your authorised consultation schedule.",
     patients: "Patients assigned to your clinical account.",
     "patient-directory": "Patient records in this organisation.",
-    registration: "Review registered patients and invite them to the patient portal.",
+    registration: "Find or register patients and optionally invite them to the patient portal.",
     "digital-registration": "Your recorded registration status.",
     "check-in": "Arrival and check-in status from saved appointments.",
     "queue-centre": "Waiting and active consultation status.",
@@ -183,16 +184,13 @@ function PortalSection({
   if (section === "") return <Dashboard w={w} />;
   if (section === "appointments") return <PortalAppointments workspace={w} refresh={refresh} />;
   if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
-  if (
-    section === "patients" ||
-    section === "patient-directory" ||
-    section === "digital-registration"
-  )
-    return <PatientList w={w} />;
+  if (section === "patients" || section === "digital-registration") return <PatientList w={w} />;
+  if (section === "patient-directory")
+    return <PortalRegistration workspace={w} refresh={refresh} />;
   if (section === "registration")
     return (
       <div className="grid gap-4 lg:grid-cols-2">
-        <PatientList w={w} />
+        <PortalRegistration workspace={w} refresh={refresh} />
         <InvitePanel workspace={w} refresh={refresh} />
       </div>
     );

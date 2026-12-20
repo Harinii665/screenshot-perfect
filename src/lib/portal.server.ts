@@ -168,6 +168,7 @@ export async function loadPortal(
       email: p.email,
       registration: p.registration_status,
       hasAccount: p.has_account,
+      birthDate: p.dob,
     }));
   }
 

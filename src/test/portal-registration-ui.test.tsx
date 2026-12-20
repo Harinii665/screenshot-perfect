@@ -1,0 +1,116 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { PortalRegistration } from "@/components/sections/PortalRegistration";
+import { registerPortalPatient } from "@/lib/portal.functions";
+import type { AppRole, PortalWorkspace } from "@/lib/portal-types";
+
+vi.mock("@/lib/portal.functions", () => ({ registerPortalPatient: vi.fn() }));
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const org = "10000000-0000-4000-8000-000000000001";
+function workspace(role: AppRole = "operations_staff"): PortalWorkspace {
+  return {
+    organization: { id: org, name: "Hospital A", isFictional: true },
+    role,
+    clinic: {
+      name: "Fictional Clinic",
+      timezone: "Asia/Kolkata",
+      opensAt: "09:00",
+      closesAt: "17:00",
+      workingDays: [1, 2, 3, 4, 5],
+      languages: ["English"],
+    },
+    practitioners: [],
+    patients: [
+      {
+        id: "one",
+        name: "Fictional Patient",
+        recordNumber: "PT-1",
+        birthDate: "1995-04-12",
+        phone: null,
+        email: null,
+        registration: "Complete",
+        hasAccount: false,
+      },
+      {
+        id: "two",
+        name: "Other Patient",
+        recordNumber: "PT-2",
+        birthDate: "1989-11-01",
+        phone: null,
+        email: null,
+        registration: "Pending",
+        hasAccount: true,
+      },
+    ],
+    appointments: [],
+    calls: [],
+    callbacks: [],
+    analytics: null,
+    members: [],
+    invitations: [],
+    audit: [],
+  };
+}
+it("searches for an existing patient without exposing other hospitals' records", () => {
+  render(<PortalRegistration workspace={workspace()} refresh={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Search patients"), { target: { value: "pt-1" } });
+  expect(screen.getByText("Fictional Patient")).toBeInTheDocument();
+  expect(screen.queryByText("Other Patient")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search patients"), { target: { value: "absent" } });
+  expect(screen.getByText("No matching patient records.")).toBeInTheDocument();
+});
+it("registers a patient with no email or phone from an explicit submission", async () => {
+  const refresh = vi.fn();
+  vi.mocked(registerPortalPatient).mockResolvedValueOnce({
+    ok: true,
+    patientId: "new",
+    recordNumber: "PT-NEW",
+  });
+  render(<PortalRegistration workspace={workspace()} refresh={refresh} />);
+  fireEvent.click(screen.getByRole("button", { name: "Register patient" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByRole("button", { name: "Save patient" })).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("Full name"), {
+    target: { value: "New Fictional Patient" },
+  });
+  fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "2000-01-02" } });
+  expect(registerPortalPatient).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Save patient" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(registerPortalPatient).toHaveBeenCalledExactlyOnceWith({
+    data: expect.objectContaining({
+      organizationId: org,
+      name: "New Fictional Patient",
+      birthDate: "2000-01-02",
+      phone: "",
+      email: "",
+    }),
+  });
+});
+it("keeps an unsuccessful registration open for review", async () => {
+  const refresh = vi.fn();
+  vi.mocked(registerPortalPatient).mockResolvedValueOnce({
+    ok: false,
+    error: "Potential duplicate",
+  });
+  render(<PortalRegistration workspace={workspace()} refresh={refresh} />);
+  fireEvent.click(screen.getByRole("button", { name: "Register patient" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Full name"), { target: { value: "Fictional Patient" } });
+  fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "1995-04-12" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save patient" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Potential duplicate");
+  expect(refresh).not.toHaveBeenCalled();
+  expect(dialog.getByLabelText("Full name")).toHaveValue("Fictional Patient");
+});
+it.each(["patient", "doctor", "management"] as const)(
+  "does not show a registration button for %s",
+  (role) => {
+    render(<PortalRegistration workspace={workspace(role)} refresh={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Register patient" })).not.toBeInTheDocument();
+  },
+);
