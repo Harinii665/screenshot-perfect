@@ -309,7 +309,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
     if (!current) {
       // Do not start a second booking for the same call.
       if (active.bookingId || active.bookingUncertain) return true;
-      changeBooking({ step: "phone" });
+      changeBooking({ step: "name" });
       addTurn(bookingPrompt(language), false);
       return true;
     }

@@ -209,14 +209,19 @@ it("closes only an open callback in the authorised organisation", async () => {
 });
 
 it("matches exactly one patient in the authorised organisation and fails closed on incomplete results", async () => {
-  const input = { organizationId: org, phone: "+12025550101", birthDate: "2000-08-12" };
+  const input = {
+    organizationId: org,
+    name: "Arjun Test",
+    phone: "+12025550101",
+    birthDate: "2000-08-12",
+  };
   const eq = vi.fn();
   const select = vi.fn();
   const rpc = vi.fn(() => ({ eq }));
   eq.mockReturnValue({ select });
   const db = { rpc } as unknown as SupabaseClient<Database>;
   select.mockResolvedValueOnce({
-    data: [{ id: patientId, phone: "+1 202 555 0101" }],
+    data: [{ id: patientId, phone: "+1 202 555 0101", full_name: " arjun   TEST " }],
     error: null,
     count: 1,
   });
@@ -227,17 +232,34 @@ it("matches exactly one patient in the authorised organisation and fails closed 
     { count: "exact" },
   );
   expect(eq).toHaveBeenCalledWith("dob", "2000-08-12");
+  expect(select).toHaveBeenCalledWith("id,phone,full_name");
+  select.mockResolvedValueOnce({
+    data: [{ id: patientId, phone: input.phone, full_name: "Other Name" }],
+    error: null,
+    count: 1,
+  });
+  expect((await identifyBookingPatient(db, user, input)).ok).toBe(false);
   select.mockResolvedValueOnce({
     data: [
-      { id: patientId, phone: input.phone },
-      { id: callId, phone: input.phone },
+      { id: patientId, phone: input.phone, full_name: "Arjun Test" },
+      { id: callId, phone: input.phone, full_name: "Other Name" },
+    ],
+    error: null,
+    count: 2,
+  });
+  expect(await identifyBookingPatient(db, user, input)).toEqual({ ok: true, patientId });
+
+  select.mockResolvedValueOnce({
+    data: [
+      { id: patientId, phone: input.phone, full_name: "Arjun Test" },
+      { id: callId, phone: input.phone, full_name: "Arjun Test" },
     ],
     error: null,
     count: 2,
   });
   expect((await identifyBookingPatient(db, user, input)).ok).toBe(false);
   select.mockResolvedValueOnce({
-    data: [{ id: patientId, phone: input.phone }],
+    data: [{ id: patientId, phone: input.phone, full_name: "Arjun Test" }],
     error: null,
     count: 2,
   });

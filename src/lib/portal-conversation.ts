@@ -20,6 +20,13 @@ import type { DemoIntent, Language } from "./receptionist";
 export const bookingIdentitySchema = z
   .object({
     organizationId: z.uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(120)
+      .regex(/^[\p{L}\p{M} .’'-]+$/u)
+      .refine((name) => /\p{L}/u.test(name)),
     phone: requiredPatientPhone,
     birthDate: z.iso.date(),
   })
@@ -34,8 +41,9 @@ export type BookingTurnHandler = (
 ) => Promise<boolean>;
 type Doctor = Pick<PortalWorkspace["practitioners"][number], "id" | "name">;
 type State =
-  | { step: "phone"; attempts?: number }
-  | { step: "birth"; phone: string; attempts?: number }
+  | { step: "name"; attempts?: number }
+  | { step: "phone"; name: string; attempts?: number }
+  | { step: "birth"; name: string; phone: string; attempts?: number }
   | { step: "newName" }
   | { step: "newPhone"; name: string }
   | { step: "newBirth"; name: string; phone: string }
@@ -75,6 +83,11 @@ export type BookingServices = {
   book: (data: BookingRequest) => Promise<ActionResult<{ appointmentId: string }>>;
 };
 const messages = {
+  name: [
+    "Please say or type the patient's registered full name. For a new patient, say new patient.",
+    "నమోదైన రోగి పూర్తి పేరు చెప్పండి లేదా టైప్ చేయండి. కొత్త రోగి అయితే కొత్త రోగి అని చెప్పండి.",
+    "मरीज का पंजीकृत पूरा नाम बोलें या लिखें। नए मरीज के लिए नया मरीज बोलें।",
+  ],
   phone: [
     "Please say or type the registered phone number. For a new patient, say new patient or choose Book with staff.",
     "నమోదైన ఫోన్ నంబర్ చెప్పండి లేదా టైప్ చేయండి. కొత్త రోగి అయితే కొత్త రోగి అని చెప్పండి లేదా సిబ్బంది సహాయం ఎంచుకోండి.",
@@ -106,9 +119,9 @@ const messages = {
     "पंजीकरण की पुष्टि नहीं हुई। फिर प्रयास करने से पहले स्टाफ से मरीज सूची जांचने को कहें।",
   ],
   identityRetry: [
-    "I couldn't match those details. Please try the registered phone number and date of birth again, or choose Book with staff.",
-    "వివరాలు సరిపోలలేదు. నమోదైన ఫోన్ నంబర్, పుట్టిన తేదీ మళ్లీ చెప్పండి లేదా సిబ్బంది సహాయం ఎంచుకోండి.",
-    "विवरण मेल नहीं खाए। पंजीकृत फोन नंबर और जन्मतिथि दोबारा बताएं या स्टाफ की मदद चुनें।",
+    "I couldn't match those details. Please try the registered full name, phone number and date of birth again, or choose Book with staff.",
+    "వివరాలు సరిపోలలేదు. నమోదైన పూర్తి పేరు, ఫోన్ నంబర్, పుట్టిన తేదీ మళ్లీ చెప్పండి లేదా సిబ్బంది సహాయం ఎంచుకోండి.",
+    "विवरण मेल नहीं खाए। पंजीकृत पूरा नाम, फोन नंबर और जन्मतिथि दोबारा बताएं या स्टाफ की मदद चुनें।",
   ],
   birth: [
     "Now give the date of birth in day-month-year format, for example 12-08-2000.",
@@ -170,7 +183,7 @@ function msg(key: keyof typeof messages, lang: Language) {
   return messages[key][["English", "Telugu", "Hindi"].indexOf(lang)] ?? messages[key][0];
 }
 export function bookingPrompt(lang: Language) {
-  return msg("phone", lang);
+  return msg("name", lang);
 }
 function normalized(text: string) {
   return digits(text)
@@ -239,6 +252,7 @@ function isYes(value: string) {
 }
 export function bookingIdentityStep(state: State) {
   return [
+    "name",
     "phone",
     "birth",
     "newName",
@@ -285,7 +299,7 @@ export async function advanceBooking(
   if (state.step === "registrationUncertain")
     return reply(state, msg("registrationUncertain", lang));
   if (state.step === "staff" || !w.clinic) return staff();
-  if ((state.step === "phone" || state.step === "birth") && newPatient.includes(value))
+  if (["name", "phone", "birth"].includes(state.step) && newPatient.includes(value))
     return reply({ step: "newName" }, msg("newName", lang));
   const today = clinicDate(now, w.clinic.timezone);
   if (!today) return staff();
@@ -302,15 +316,32 @@ export async function advanceBooking(
       ...(registered ? { registeredPatient: registered } : {}),
     };
   };
+  const inputName = () => {
+    const name = text
+      .normalize("NFKC")
+      .trim()
+      .replace(
+        /^(?:my name is|the patient(?:'s|’s) name is|patient name is|నా పేరు|मेरा नाम)\s*:?\s+/iu,
+        "",
+      )
+      .replace(/[.!?।]+$/u, "")
+      .replace(/\s+/gu, " ")
+      .trim();
+    return bookingIdentitySchema.shape.name.safeParse(name);
+  };
   switch (state.step) {
+    case "name": {
+      const name = inputName();
+      if (!name.success) return reply(state, msg("name", lang));
+      return reply(
+        { step: "phone", name: name.data, attempts: state.attempts ?? 0 },
+        msg("phone", lang),
+      );
+    }
     case "newName": {
-      const name = text
-        .normalize("NFKC")
-        .trim()
-        .replace(/[.!?।]+$/u, "")
-        .replace(/\s+/gu, " ");
-      if (!/^[\p{L}\p{M} .'-]{2,120}$/u.test(name) || !/\p{L}/u.test(name))
-        return reply(state, msg("newName", lang));
+      const nameInput = inputName();
+      if (!nameInput.success) return reply(state, msg("newName", lang));
+      const name = nameInput.data;
       return reply({ step: "newPhone", name }, msg("newPhone", lang));
     }
     case "newPhone": {
@@ -356,7 +387,10 @@ export async function advanceBooking(
     case "phone": {
       const phone = parseSpokenPhone(text);
       return phone
-        ? reply({ step: "birth", phone, attempts: state.attempts ?? 0 }, msg("birth", lang))
+        ? reply(
+            { step: "birth", name: state.name, phone, attempts: state.attempts ?? 0 },
+            msg("birth", lang),
+          )
         : reply(state, msg("phone", lang));
     }
     case "birth": {
@@ -366,6 +400,7 @@ export async function advanceBooking(
       try {
         const result = await services.identify({
           organizationId: w.organization.id,
+          name: state.name,
           phone: state.phone,
           birthDate,
         });
@@ -373,7 +408,7 @@ export async function advanceBooking(
           const attempts = (state.attempts ?? 0) + 1;
           return attempts >= 3
             ? staff()
-            : reply({ step: "phone", attempts }, msg("identityRetry", lang));
+            : reply({ step: "name", attempts }, msg("identityRetry", lang));
         }
         return chooseDoctor(result.patientId);
       } catch {

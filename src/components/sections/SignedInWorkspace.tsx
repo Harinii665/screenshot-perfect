@@ -25,6 +25,7 @@ import { PortalAppointments } from "./PortalAppointments";
 import { PortalRegistration } from "./PortalRegistration";
 import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
+import { PortalVisitHistory } from "./PortalVisitHistory";
 import { PortalCallCentre, PortalCallbacks } from "./PortalCallCentre";
 import { PortalPasswordSettings } from "./PortalPasswordSettings";
 
@@ -149,7 +150,8 @@ function sectionDescription(section: string) {
   const descriptions: Record<string, string> = {
     appointments: "Appointments saved in this organisation's database.",
     schedule: "Your authorised consultation schedule.",
-    patients: "Patients assigned to your clinical account.",
+    patients: "Review assigned patient records and their saved visit history.",
+    "visit-history": "Review your saved appointment history.",
     "patient-directory": "Patient records in this organisation.",
     registration:
       "Find, register and verify patients; optionally invite them to the patient portal.",
@@ -189,7 +191,9 @@ function PortalSection({
   if (section === "") return <Dashboard w={w} />;
   if (section === "appointments") return <PortalAppointments workspace={w} refresh={refresh} />;
   if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
-  if (section === "patients" || section === "digital-registration") return <PatientList w={w} />;
+  if (section === "patients" || section === "visit-history")
+    return <PortalVisitHistory workspace={w} />;
+  if (section === "digital-registration") return <PatientList w={w} />;
   if (section === "patient-directory")
     return <PortalRegistration workspace={w} refresh={refresh} />;
   if (section === "registration")
@@ -429,11 +433,7 @@ function AppointmentList({
   return (
     <SectionCard
       title={heading}
-      description={
-        compact
-          ? undefined
-          : "Saved visit status · clinical consultation actions are not connected yet."
-      }
+      description={compact ? undefined : "Saved appointment and visit status."}
     >
       {appointments.length ? (
         <ul className="space-y-2">

@@ -1,4 +1,4 @@
-import { CalendarDays, PhoneCall, Settings, Users } from "lucide-react";
+import { CalendarDays, History, PhoneCall, Settings, Users } from "lucide-react";
 import { ROLE_WORKSPACE, type AppRole } from "./portal-types";
 import { getWorkspace, type NavItem, type Workspace, type WorkspaceId } from "./workspaces";
 
@@ -50,6 +50,7 @@ export function signedInWorkspace(role: AppRole, name: string, organisation: str
   const nav = original.nav
     .filter((item) => sections[role].includes(item.slug))
     .map((item) => ({ ...item, ready: true }));
+  if (role === "patient") nav.splice(4, 0, extra("visit-history", "Visit History", History));
   if (role === "administrator") {
     nav.splice(
       nav.length - 1,

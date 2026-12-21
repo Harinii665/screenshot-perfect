@@ -66,8 +66,8 @@ describe("guided booking", () => {
   });
   it("uses only available slots and requires an explicit multilingual confirmation", async () => {
     const api = services();
-    let state: BookingState = { step: "phone" };
-    for (const input of ["+12025550101", "12-08-2000", "ఒకటి", "రేపు", "౧"]) {
+    let state: BookingState = { step: "name" };
+    for (const input of ["Arjun Test", "+12025550101", "12-08-2000", "ఒకటి", "రేపు", "౧"]) {
       state = (await advanceBooking(state, input, "Telugu", w, api, now)).state;
     }
     expect(state).toMatchObject(confirmation);
@@ -84,14 +84,14 @@ describe("guided booking", () => {
     const api = services();
     vi.mocked(api.identify).mockResolvedValue({ ok: false, error: "No unique patient match" });
     const result = await advanceBooking(
-      { step: "birth", phone: "+12025550101" },
+      { step: "birth", name: "Arjun Test", phone: "+12025550101" },
       "12-08-2000",
       "English",
       w,
       api,
       now,
     );
-    expect(result.state).toEqual({ step: "phone", attempts: 1 });
+    expect(result.state).toEqual({ step: "name", attempts: 1 });
     expect(api.book).not.toHaveBeenCalled();
   });
   it("declining confirmation does not book", async () => {
@@ -159,17 +159,18 @@ it("accepts repeated affirmative words but not contradictory confirmation", asyn
 it("allows an identity retry, then hands off after three failed matches", async () => {
   const api = services();
   vi.mocked(api.identify).mockResolvedValue({ ok: false, error: "No unique patient match" });
-  let state: BookingState = { step: "phone" };
+  let state: BookingState = { step: "name" };
   for (let i = 1; i <= 3; i++) {
+    state = (await advanceBooking(state, "Arjun Test", "English", w, api, now)).state;
     state = (await advanceBooking(state, "12025550101", "English", w, api, now)).state;
     state = (await advanceBooking(state, "12-09-2000", "English", w, api, now)).state;
-    expect(state.step).toBe(i === 3 ? "staff" : "phone");
+    expect(state.step).toBe(i === 3 ? "staff" : "name");
   }
   expect(api.book).not.toHaveBeenCalled();
 });
 it("registers a fictional new patient only after review and continues to doctor selection", async () => {
   const api = services();
-  let state: BookingState = { step: "phone" };
+  let state: BookingState = { step: "name" };
   for (const input of ["I am a new patient", "Priya Test", "+12025550101", "12 August 2000"]) {
     state = (await advanceBooking(state, input, "English", w, api, now)).state;
   }
@@ -224,7 +225,7 @@ it("accepts speech transcription variants of a DOB without guessing incomplete d
 
 it("retries incomplete spoken DOB and identifies only on a valid parsed date", async () => {
   const api = services();
-  const state: BookingState = { step: "birth", phone: "+12025550101" };
+  const state: BookingState = { step: "birth", name: "Arjun Test", phone: "+12025550101" };
   const incomplete = await advanceBooking(state, "twelve August", "English", w, api, now);
   expect(incomplete.state).toEqual(state);
   expect(incomplete.message).toContain("didn't recognise a complete date");
@@ -239,4 +240,22 @@ it("retries incomplete spoken DOB and identifies only on a valid parsed date", a
   );
   expect(valid.state.step).toBe("doctor");
   expect(api.identify).toHaveBeenCalledWith(expect.objectContaining({ birthDate: "2000-08-12" }));
+});
+
+it("collects a registered name before phone and DOB and sends all three together", async () => {
+  const api = services();
+  let state: BookingState = { step: "name" };
+  state = (await advanceBooking(state, "12345", "English", w, api, now)).state;
+  expect(state.step).toBe("name");
+  state = (await advanceBooking(state, "My name is Arjun Test.", "English", w, api, now)).state;
+  expect(state).toMatchObject({ step: "phone", name: "Arjun Test" });
+  state = (await advanceBooking(state, "+12025550101", "English", w, api, now)).state;
+  expect(api.identify).not.toHaveBeenCalled();
+  await advanceBooking(state, "12 August 2000", "English", w, api, now);
+  expect(api.identify).toHaveBeenCalledWith({
+    organizationId: w.organization.id,
+    name: "Arjun Test",
+    phone: "+12025550101",
+    birthDate: "2000-08-12",
+  });
 });

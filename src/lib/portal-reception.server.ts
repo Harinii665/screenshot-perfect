@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { authorizedPortalRole } from "./portal-access.server";
-import { normalizePatientPhone } from "./portal-registration";
+import { normalizeName, normalizePatientPhone } from "./portal-registration";
 import {
   browserTestPrefix,
   isBrowserTest,
@@ -165,15 +165,19 @@ export async function identifyBookingPatient(
 ): Promise<ActionResult<{ patientId: string }>> {
   const parsed = bookingIdentitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "No unique patient match." };
-  const { organizationId, phone, birthDate } = parsed.data;
+  const { organizationId, name, phone, birthDate } = parsed.data;
   if (!(await allowed(db, userId, organizationId))) return denied;
   const directory = await db
     .rpc("list_patient_directory", { p_organization_id: organizationId }, { count: "exact" })
     .eq("dob", birthDate)
-    .select("id,phone");
+    .select("id,phone,full_name");
   if (directory.error || !directory.data || directory.count !== directory.data.length)
     return { ok: false, error: "No unique patient match." };
-  const matches = directory.data.filter((p) => normalizePatientPhone(p.phone ?? "") === phone);
+  const matches = directory.data.filter(
+    (p) =>
+      normalizePatientPhone(p.phone ?? "") === phone &&
+      normalizeName(p.full_name ?? "") === normalizeName(name),
+  );
   if (matches.length !== 1) return { ok: false, error: "No unique patient match." };
   return { ok: true, patientId: matches[0]!.id };
 }

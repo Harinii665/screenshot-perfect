@@ -220,12 +220,22 @@ it("books during a private call only after explicit confirmation and keeps the c
     await waitFor(() => expect(screen.getAllByText(reply).length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.getByLabelText("Type a request instead")).not.toBeDisabled());
   }
-  await send("I want to book an appointment", /Please say or type the registered phone number/);
+  await send(
+    "I want to book an appointment",
+    /Please say or type the patient.s registered full name/,
+  );
+  await send("Arjun Test", /Please say or type the registered phone number/);
   await send("+12025550101", /Now give the date of birth/);
   await send("12-08-2000", /Choose a doctor by number/);
   expect(matchPortalBookingPatient).toHaveBeenCalledWith({
-    data: { organizationId: org, phone: "+12025550101", birthDate: "2000-08-12" },
+    data: {
+      organizationId: org,
+      name: "Arjun Test",
+      phone: "+12025550101",
+      birthDate: "2000-08-12",
+    },
   });
+  expect(screen.queryByText("Arjun Test", { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByText("+12025550101")).not.toBeInTheDocument();
   expect(screen.queryByText("12-08-2000", { exact: true })).not.toBeInTheDocument();
   await send("1", /Which date/);
@@ -285,7 +295,10 @@ it("reviews new fictional registration privately before saving and continues the
     await waitFor(() => expect(screen.getAllByText(reply).length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.getByLabelText("Type a request instead")).not.toBeDisabled());
   }
-  await send("I want to book an appointment", /Please say or type the registered phone number/);
+  await send(
+    "I want to book an appointment",
+    /Please say or type the patient.s registered full name/,
+  );
   await send("I am a new patient", /say or type the full name/i);
   await send("New Fictional Patient", /new patient's phone number/);
   await send(
