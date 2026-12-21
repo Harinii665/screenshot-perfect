@@ -11,6 +11,7 @@ import { changePortalAppointment } from "@/lib/portal.functions";
 import { canRegisterPatient } from "@/lib/portal-registration";
 import { appointmentChanges, canBook, type AppointmentChange } from "@/lib/portal-appointments";
 import type { PortalWorkspace } from "@/lib/portal-types";
+import { followUpAppointments, FOLLOW_UP_TYPE } from "@/lib/portal-followups";
 import {
   appointmentStatusLabel,
   defaultAppointmentFilters,
@@ -27,9 +28,11 @@ type ResultGroup = "upcoming" | "other" | "matches";
 export function PortalAppointments({
   workspace: w,
   refresh,
+  mode = "appointments",
 }: {
   workspace: PortalWorkspace;
   refresh: () => void;
+  mode?: "appointments" | "follow-ups";
 }) {
   const [booking, setBooking] = useState(false);
   const [pending, setPending] = useState<{
@@ -46,8 +49,10 @@ export function PortalAppointments({
     matches: 1,
   });
   const now = new Date();
+  const followUps = mode === "follow-ups";
+  const source = followUps ? followUpAppointments(w) : w.appointments;
   const matches = filterPortalAppointments(
-    w.appointments,
+    source,
     filters,
     w.clinic?.timezone ?? "Asia/Kolkata",
     w.role,
@@ -63,7 +68,8 @@ export function PortalAppointments({
   const allowBooking =
     canBook(w.role) &&
     !!w.clinic &&
-    (w.patients.length > 0 || (w.organization.isFictional && canRegisterPatient(w.role))) &&
+    (w.patients.length > 0 ||
+      (!followUps && w.organization.isFictional && canRegisterPatient(w.role))) &&
     w.practitioners.some((p) => p.isActive && p.isBookable);
   async function update() {
     if (!pending || busy) return;
@@ -180,16 +186,24 @@ export function PortalAppointments({
       </SectionCard>
     );
   }
+  if (
+    followUps &&
+    (!w.organization.isFictional || !["doctor", "patient", "operations_staff"].includes(w.role))
+  )
+    return null;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Times are shown in {w.clinic?.timezone ?? "Asia/Kolkata"}. Changes are saved in this
-          organisation.
+          {followUps
+            ? "Track saved follow-up appointment bookings. Clinical follow-up recommendations are not connected yet. "
+            : ""}
+          Times are shown in {w.clinic?.timezone ?? "Asia/Kolkata"}.
         </p>
         {canBook(w.role) && (
           <Button disabled={!allowBooking || busy} onClick={() => setBooking(true)}>
-            <CalendarPlus aria-hidden="true" /> Book new appointment
+            <CalendarPlus aria-hidden="true" />{" "}
+            {followUps ? "Book follow-up appointment" : "Book new appointment"}
           </Button>
         )}
       </div>
@@ -212,20 +226,21 @@ export function PortalAppointments({
         value={filters}
         onChange={changeFilters}
         matches={matches.length}
-        total={w.appointments.length}
+        total={source.length}
       />
       {filtered ? (
-        list("Matching appointments", matches, "matches")
+        list(followUps ? "Matching follow-ups" : "Matching appointments", matches, "matches")
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
-          {list("Upcoming appointments", upcoming, "upcoming")}
-          {list("Other appointments", other, "other")}
+          {list(followUps ? "Upcoming follow-ups" : "Upcoming appointments", upcoming, "upcoming")}
+          {list(followUps ? "Other follow-ups" : "Other appointments", other, "other")}
         </div>
       )}
       {booking && (
         <PortalPatientDialog
           workspace={w}
           initialMode="booking"
+          fixedType={followUps ? FOLLOW_UP_TYPE : undefined}
           onClose={() => setBooking(false)}
           refresh={refresh}
         />

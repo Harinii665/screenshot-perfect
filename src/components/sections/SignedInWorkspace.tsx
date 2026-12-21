@@ -26,6 +26,7 @@ import { PortalRegistration } from "./PortalRegistration";
 import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
 import { PortalVisitHistory } from "./PortalVisitHistory";
+import { PortalPreVisitOverview } from "./PortalPreVisitOverview";
 import { PortalCallCentre, PortalCallbacks } from "./PortalCallCentre";
 import { PortalPasswordSettings } from "./PortalPasswordSettings";
 
@@ -149,9 +150,12 @@ export function SignedInWorkspace({
 function sectionDescription(section: string) {
   const descriptions: Record<string, string> = {
     appointments: "Appointments saved in this organisation's database.",
+    "follow-ups": "Track scheduled and completed follow-up appointments.",
     schedule: "Your authorised consultation schedule.",
     patients: "Review assigned patient records and their saved visit history.",
     "visit-history": "Review your saved appointment history.",
+    "pre-visit-overview":
+      "Review available registration and appointment information before consultations.",
     "patient-directory": "Patient records in this organisation.",
     registration:
       "Find, register and verify patients; optionally invite them to the patient portal.",
@@ -190,7 +194,10 @@ function PortalSection({
 }) {
   if (section === "") return <Dashboard w={w} />;
   if (section === "appointments") return <PortalAppointments workspace={w} refresh={refresh} />;
+  if (section === "follow-ups")
+    return <PortalAppointments workspace={w} refresh={refresh} mode="follow-ups" />;
   if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
+  if (section === "pre-visit-overview") return <PortalPreVisitOverview workspace={w} />;
   if (section === "patients" || section === "visit-history")
     return <PortalVisitHistory workspace={w} />;
   if (section === "digital-registration") return <PatientList w={w} />;

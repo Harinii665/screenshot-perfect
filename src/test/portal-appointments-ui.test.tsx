@@ -424,3 +424,76 @@ it("paginates large lists and searches across pages, not just the visible cards"
   expect(screen.getByText(/Test Patient 35 · PT-1035/)).toBeInTheDocument();
   expect(screen.getByText(/Loaded 36 of 40 authorised appointments/)).toBeInTheDocument();
 });
+
+it("books a follow-up through the existing live booking form with a fixed saved type", async () => {
+  const w = workspace();
+  const refresh = vi.fn();
+  vi.mocked(bookPortalAppointment).mockResolvedValueOnce({
+    ok: true,
+    appointmentId: "new-follow-up",
+  });
+  render(<PortalAppointments workspace={w} refresh={refresh} mode="follow-ups" />);
+  expect(screen.queryByText("Consultation A")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Book follow-up appointment" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByLabelText("Appointment type")).toHaveValue("Follow-up consultation");
+  expect(dialog.getByLabelText("Appointment type")).toHaveAttribute("readonly");
+  expect(dialog.queryByRole("button", { name: "Register new patient" })).not.toBeInTheDocument();
+  const slot = await completeForm(w, dialog as typeof screen);
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Book appointment" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(bookPortalAppointment).toHaveBeenCalledWith({
+    data: {
+      organizationId: w.organization.id,
+      patientId: "patient-a",
+      practitionerId: "doctor-a",
+      startsAt: slot.startsAt,
+      type: "Follow-up consultation",
+    },
+  });
+});
+
+it("shows only assigned follow-up bookings to a doctor, without booking actions", () => {
+  const w = workspace("doctor");
+  const a = w.appointments[0]!;
+  w.ownPractitionerIds = ["doctor-a"];
+  w.appointments = [
+    {
+      ...a,
+      id: "a1",
+      patientId: "patient-a",
+      practitionerId: "doctor-a",
+      type: "Follow-up consultation",
+    },
+    {
+      ...a,
+      id: "a2",
+      patientId: "patient-a",
+      practitionerId: "doctor-b",
+      type: "Other doctor follow-up",
+    },
+    { ...a, id: "a3", patientId: "patient-a", practitionerId: "doctor-a", type: "Consultation A" },
+  ];
+  render(<PortalAppointments workspace={w} refresh={vi.fn()} mode="follow-ups" />);
+  expect(screen.getByText("Follow-up consultation")).toBeInTheDocument();
+  expect(screen.queryByText("Other doctor follow-up")).not.toBeInTheDocument();
+  expect(screen.queryByText("Consultation A")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Book follow-up appointment" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument();
+});
+it("patient follow-up view filters unrelated records", () => {
+  const w = workspace("patient");
+  const a = w.appointments[0]!;
+  w.appointments = [
+    { ...a, id: "own", patientId: "patient-a", type: "Follow-up consultation" },
+    { ...a, id: "other", patientId: "patient-other", type: "Unrelated follow-up" },
+    { ...a, id: "notfollowup", patientId: "patient-a", type: "Consultation A" },
+  ];
+  render(<PortalAppointments workspace={w} refresh={vi.fn()} mode="follow-ups" />);
+  expect(screen.getByText("Follow-up consultation")).toBeInTheDocument();
+  expect(screen.queryByText("Unrelated follow-up")).not.toBeInTheDocument();
+  expect(screen.queryByText("Consultation A")).not.toBeInTheDocument();
+});

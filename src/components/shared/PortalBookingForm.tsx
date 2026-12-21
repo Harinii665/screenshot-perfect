@@ -21,12 +21,14 @@ export function BookingForm({
   workspace: w,
   onSaved,
   fixedPatient,
+  fixedType,
   onRegister,
   onBusy,
 }: {
   workspace: PortalWorkspace;
   onSaved: (appointmentId: string) => void;
   fixedPatient?: Patient | undefined;
+  fixedType?: string | undefined;
   onRegister?: (() => void) | undefined;
   onBusy?: (busy: boolean) => void;
 }) {
@@ -45,7 +47,7 @@ export function BookingForm({
     error: string;
   } | null>(null);
   const [start, setStart] = useState("");
-  const [type, setType] = useState("Consultation");
+  const [type, setType] = useState(fixedType ?? "Consultation");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const practitioners = w.practitioners.filter((p) => p.isActive && p.isBookable);
@@ -136,7 +138,7 @@ export function BookingForm({
           patientId: patient.id,
           practitionerId: practitioner.id,
           startsAt: selected.startsAt,
-          type: type.trim(),
+          type: (fixedType ?? type).trim(),
         },
       });
       if (!result.ok) {
@@ -336,8 +338,9 @@ export function BookingForm({
         Appointment type
         <input
           className={field}
-          value={type}
+          value={fixedType ?? type}
           onChange={(e) => setType(e.target.value)}
+          readOnly={!!fixedType}
           maxLength={120}
           required
           disabled={busy}

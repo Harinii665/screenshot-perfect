@@ -20,6 +20,7 @@ export function PortalPatientDialog({
   workspace: w,
   initialMode,
   initialPatientId,
+  fixedType,
   onClose,
   refresh,
   onBooked,
@@ -28,6 +29,7 @@ export function PortalPatientDialog({
   workspace: PortalWorkspace;
   initialMode: "booking" | "registration";
   initialPatientId?: string | undefined;
+  fixedType?: string | undefined;
   onClose: () => void;
   refresh: () => void;
   onBooked?: (appointmentId: string) => void;
@@ -36,7 +38,7 @@ export function PortalPatientDialog({
   const [mode, setMode] = useState(initialMode);
   const [registered, setRegistered] = useState<Patient>();
   const [busy, setBusy] = useState(false);
-  const mayRegister = w.organization.isFictional && canRegisterPatient(w.role);
+  const mayRegister = !fixedType && w.organization.isFictional && canRegisterPatient(w.role);
   const mayBook =
     canBook(w.role) && !!w.clinic && w.practitioners.some((p) => p.isActive && p.isBookable);
   const fixedPatient =
@@ -73,7 +75,11 @@ export function PortalPatientDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {mode === "registration" ? "Register a new patient" : "Book an appointment"}
+            {mode === "registration"
+              ? "Register a new patient"
+              : fixedType
+                ? "Book a follow-up appointment"
+                : "Book an appointment"}
           </DialogTitle>
           <DialogDescription>
             {mode === "registration"
@@ -129,6 +135,7 @@ export function PortalPatientDialog({
             <BookingForm
               workspace={bookingWorkspace}
               fixedPatient={fixedPatient}
+              fixedType={fixedType}
               onRegister={mayRegister && !fixedPatient ? () => setMode("registration") : undefined}
               onBusy={setBusy}
               onSaved={(appointmentId) => {

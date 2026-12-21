@@ -1,4 +1,4 @@
-import { CalendarDays, History, PhoneCall, Settings, Users } from "lucide-react";
+import { CalendarDays, History, PhoneCall, Settings, Users, ClipboardList } from "lucide-react";
 import { ROLE_WORKSPACE, type AppRole } from "./portal-types";
 import { getWorkspace, type NavItem, type Workspace, type WorkspaceId } from "./workspaces";
 
@@ -13,14 +13,22 @@ const ids: Record<AppRole, WorkspaceId> = {
 // Only sections actually connected to the signed-in database are exposed here.
 // The public demo's readiness flags and persona are not authorization decisions.
 const sections: Record<AppRole, readonly string[]> = {
-  patient: ["", "appointments", "digital-registration", "visit-status", "profile-settings"],
-  doctor: ["", "schedule", "patients", "consultations", "settings"],
+  patient: [
+    "",
+    "appointments",
+    "digital-registration",
+    "visit-status",
+    "follow-ups",
+    "profile-settings",
+  ],
+  doctor: ["", "schedule", "patients", "consultations", "follow-ups", "settings"],
   operations_staff: [
     "",
     "appointments",
     "registration",
     "check-in",
     "queue-centre",
+    "follow-ups",
     "call-centre",
     "enquiries",
   ],
@@ -51,6 +59,8 @@ export function signedInWorkspace(role: AppRole, name: string, organisation: str
     .filter((item) => sections[role].includes(item.slug))
     .map((item) => ({ ...item, ready: true }));
   if (role === "patient") nav.splice(4, 0, extra("visit-history", "Visit History", History));
+  if (role === "doctor")
+    nav.splice(3, 0, extra("pre-visit-overview", "Pre-visit Overview", ClipboardList));
   if (role === "administrator") {
     nav.splice(
       nav.length - 1,
