@@ -6,6 +6,7 @@ import { clinicDate } from "./portal-appointments";
 import {
   canRegisterPatient,
   patientRegistrationSchema,
+  patientPhoneUpdateSchema,
   probableDuplicate,
   type PatientRegistration,
 } from "./portal-registration";
@@ -19,7 +20,7 @@ export async function savePatientRegistration(
 ): Promise<ActionResult<{ patientId: string; recordNumber: string }>> {
   const validated = patientRegistrationSchema.safeParse(request);
   if (!validated.success)
-    return { ok: false, error: "Check the registration details and try again." };
+    return { ok: false, error: "Check the name, birth date and required phone number." };
   const input = validated.data;
   const role = await authorizedPortalRole(db, userId, input.organizationId);
   if (!role || !canRegisterPatient(role))
@@ -61,7 +62,7 @@ export async function savePatientRegistration(
     p_full_name: input.name,
     p_dob: input.birthDate,
     ...(input.gender ? { p_gender: input.gender } : {}),
-    ...(input.phone ? { p_phone: input.phone } : {}),
+    p_phone: input.phone,
     ...(input.email ? { p_email: input.email } : {}),
   });
   if (error || !data)
@@ -70,4 +71,26 @@ export async function savePatientRegistration(
       error: "Patient could not be registered. Refresh the directory before trying again.",
     };
   return { ok: true, patientId: data, recordNumber };
+}
+
+// Update only this existing patient record, through the staff-scoped audited RPC.
+export async function savePatientPhone(
+  db: Db,
+  userId: string,
+  request: { organizationId: string; patientId: string; phone: string },
+): Promise<ActionResult<{ phone: string }>> {
+  const validated = patientPhoneUpdateSchema.safeParse(request);
+  if (!validated.success) return { ok: false, error: "Enter a valid phone number." };
+  const input = validated.data;
+  const role = await authorizedPortalRole(db, userId, input.organizationId);
+  if (!role || !canRegisterPatient(role))
+    return { ok: false, error: "This account cannot update patient contact details." };
+  const { data, error } = await db.rpc("update_patient_phone", {
+    p_organization_id: input.organizationId,
+    p_patient_id: input.patientId,
+    p_phone: input.phone,
+  });
+  if (error || data !== input.phone)
+    return { ok: false, error: "Phone number could not be saved. Refresh records and retry." };
+  return { ok: true, phone: data };
 }

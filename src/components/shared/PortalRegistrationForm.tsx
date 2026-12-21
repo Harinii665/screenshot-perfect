@@ -4,6 +4,8 @@ import { registerPortalPatient } from "@/lib/portal.functions";
 import {
   canRegisterPatient,
   patientGenders,
+  normalizePatientPhone,
+  phoneValidationMessage,
   patientRegistrationSchema,
   type PatientRegistration,
 } from "@/lib/portal-registration";
@@ -35,6 +37,7 @@ export function RegistrationForm({
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const intent = useRef<"save" | "book" | null>(null);
+  const validPhone = !!normalizePatientPhone(phone);
   const today = clinicDate(new Date(), w.clinic?.timezone ?? "UTC");
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -49,7 +52,9 @@ export function RegistrationForm({
       email,
     });
     if (!data.success || !today || birthDate > today) {
-      setError("Enter a valid name and birth date, and check any contact details.");
+      setError(
+        "Enter a valid name, birth date and required phone number. Check the email if provided.",
+      );
       return;
     }
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
@@ -123,14 +128,24 @@ export function RegistrationForm({
           </select>
         </label>
         <label className={label}>
-          Phone (optional)
+          Phone number
           <input
             className={field}
             type="tel"
+            required
+            autoComplete="tel"
+            aria-label="Phone number"
+            aria-describedby="registration-phone-hint"
             maxLength={40}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
+          <span
+            id="registration-phone-hint"
+            className="block text-xs font-normal text-muted-foreground"
+          >
+            Required. {phoneValidationMessage}
+          </span>
         </label>
         <label className={label}>
           Email (optional)
@@ -160,7 +175,7 @@ export function RegistrationForm({
             onClick={() => {
               intent.current = "book";
             }}
-            disabled={busy || !name.trim() || !birthDate}
+            disabled={busy || !name.trim() || !birthDate || !validPhone}
           >
             {busy ? "Registering…" : "Save and book appointment"}
           </Button>
@@ -173,7 +188,7 @@ export function RegistrationForm({
             intent.current = "save";
           }}
           type="submit"
-          disabled={busy || !name.trim() || !birthDate}
+          disabled={busy || !name.trim() || !birthDate || !validPhone}
         >
           {busy ? "Registering…" : "Save patient"}
         </Button>
@@ -185,7 +200,7 @@ export function RegistrationForm({
             onClick={() => {
               intent.current = "book";
             }}
-            disabled={busy || !name.trim() || !birthDate}
+            disabled={busy || !name.trim() || !birthDate || !validPhone}
           >
             {busy ? "Registering…" : "Save and book appointment"}
           </Button>

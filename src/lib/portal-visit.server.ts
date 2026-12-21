@@ -29,7 +29,7 @@ export async function verifyPortalRegistration(
       ok: false,
       error:
         error?.code === "22023"
-          ? "Registration verification was refused. Check the saved name, birth date and contact details. The current database requires a phone or email for verification."
+          ? "Registration verification was refused. Check the saved name and birth date. Verification requires a phone or email; add the missing phone number to this record."
           : error
             ? safeMessage(error, "Registration could not be verified. Refresh records and retry.")
             : "Registration could not be verified. Refresh records and retry.",

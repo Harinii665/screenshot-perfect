@@ -12,8 +12,8 @@ import {
 } from "./portal-appointments.server";
 
 import type { MonthAvailability } from "./portal-appointments";
-import { savePatientRegistration } from "./portal-registration.server";
-import { patientRegistrationSchema } from "./portal-registration";
+import { savePatientRegistration, savePatientPhone } from "./portal-registration.server";
+import { patientRegistrationSchema, patientPhoneUpdateSchema } from "./portal-registration";
 import { savePortalConsultationChange } from "./portal-consultation.server";
 import {
   verifyPortalRegistration,
@@ -122,6 +122,13 @@ export const registerPortalPatient = createServerFn({ method: "POST" })
   .handler(
     async ({ data, context }): Promise<ActionResult<{ patientId: string; recordNumber: string }>> =>
       savePatientRegistration(context.supabase, context.userId, data),
+  );
+
+export const updatePortalPatientPhone = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => patientPhoneUpdateSchema.parse(d))
+  .handler(async ({ data, context }): Promise<ActionResult<{ phone: string }>> =>
+    savePatientPhone(context.supabase, context.userId, data),
   );
 
 export const getPortalAvailability = createServerFn({ method: "POST" })

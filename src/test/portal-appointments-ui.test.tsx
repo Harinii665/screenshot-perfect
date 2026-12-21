@@ -267,6 +267,7 @@ it("registers once from the booking dialog and books the returned patient ID wit
   fireEvent.click(dialog.getByRole("button", { name: "Register new patient" }));
   fireEvent.change(dialog.getByLabelText("Full name"), { target: { value: "New Patient" } });
   fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "2000-01-01" } });
+  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 202 555 0101" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save and book appointment" }));
   await waitFor(() => expect(dialog.getByText("New Patient")).toBeInTheDocument());
   expect(dialog.getByText("PT-NEW")).toBeInTheDocument();

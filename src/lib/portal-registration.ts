@@ -3,17 +3,37 @@ import type { AppRole, PortalWorkspace } from "./portal-types";
 
 export const patientGenders = ["Female", "Male", "Other", "Prefer not to say"] as const;
 
+// Accept a country-code number, or a ten-digit Indian number in the clinic UI.
+export function normalizePatientPhone(value: string): string {
+  const trimmed = value.trim();
+  if (!/^[+0-9().\s-]+$/.test(trimmed)) return "";
+  const compact = trimmed.replace(/[().\s-]/g, "");
+  const canonical = /^[1-9]\d{9}$/.test(compact) ? "+91" + compact : compact;
+  return /^\+[1-9]\d{6,14}$/.test(canonical) ? canonical : "";
+}
+
+export const phoneValidationMessage =
+  "Enter a 10-digit Indian phone number or an international number with country code.";
+
+export const requiredPatientPhone = z
+  .string()
+  .trim()
+  .max(40)
+  .transform(normalizePatientPhone)
+  .refine((phone) => !!phone, phoneValidationMessage);
+
+export const patientPhoneUpdateSchema = z.object({
+  organizationId: z.uuid(),
+  patientId: z.uuid(),
+  phone: requiredPatientPhone,
+});
+
 export const patientRegistrationSchema = z.object({
   organizationId: z.uuid(),
   name: z.string().trim().min(1).max(120),
   birthDate: z.iso.date().refine((day) => day >= "1900-01-01", "Enter a valid birth date"),
   gender: z.enum(patientGenders).optional(),
-  phone: z
-    .string()
-    .trim()
-    .max(40)
-    .regex(/^[+0-9().\s-]*$/, "Enter a phone number")
-    .optional(),
+  phone: requiredPatientPhone,
   email: z.union([z.email().max(254), z.literal("")]).optional(),
 });
 

@@ -6,6 +6,7 @@ import {
   checkInPortalAppointment,
   markPortalAppointmentWaiting,
   verifyPortalPatient,
+  updatePortalPatientPhone,
 } from "@/lib/portal.functions";
 import { clinicDate, clinicInstant, calendarDayPlus } from "@/lib/portal-appointments";
 import type { PortalWorkspace } from "@/lib/portal-types";
@@ -14,6 +15,7 @@ vi.mock("@/lib/portal.functions", () => ({
   checkInPortalAppointment: vi.fn(),
   markPortalAppointmentWaiting: vi.fn(),
   verifyPortalPatient: vi.fn(),
+  updatePortalPatientPhone: vi.fn(),
 }));
 afterEach(() => {
   cleanup();
@@ -134,13 +136,47 @@ it("reviews a pending registration and calls the server only after explicit ackn
     data: { organizationId: "org", patientId: "p2" },
   });
 });
-it("shows the database contact requirement and retains the dialog on rejection", async () => {
+it("adds missing contact to the existing record, then verifies only after acknowledgement", async () => {
+  const w = workspace(),
+    refresh = vi.fn(),
+    onClose = vi.fn();
+  w.patients[1]!.email = null;
+  vi.mocked(updatePortalPatientPhone).mockResolvedValueOnce({ ok: true, phone: "+12025550101" });
+  vi.mocked(verifyPortalPatient).mockResolvedValueOnce({ ok: true });
+  render(
+    <PortalRegistrationReview
+      workspace={w}
+      patient={w.patients[1]!}
+      onClose={onClose}
+      refresh={refresh}
+    />,
+  );
+  expect(screen.getByText(/No contact details are saved/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Verify registration" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save phone number" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+1 202 555 0101" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save phone number" }));
+  expect(await screen.findByText("+12025550101")).toBeInTheDocument();
+  expect(updatePortalPatientPhone).toHaveBeenCalledExactlyOnceWith({
+    data: { organizationId: "org", patientId: "p2", phone: "+12025550101" },
+  });
+  expect(verifyPortalPatient).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Verify registration" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(verifyPortalPatient).toHaveBeenCalledExactlyOnceWith({
+    data: { organizationId: "org", patientId: "p2" },
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+it("keeps a missing-contact record unverified when saving a phone fails", async () => {
   const w = workspace(),
     refresh = vi.fn();
   w.patients[1]!.email = null;
-  vi.mocked(verifyPortalPatient).mockResolvedValueOnce({
+  vi.mocked(updatePortalPatientPhone).mockResolvedValueOnce({
     ok: false,
-    error: "Registration requires a phone or email",
+    error: "Unable to save phone",
   });
   render(
     <PortalRegistrationReview
@@ -150,12 +186,31 @@ it("shows the database contact requirement and retains the dialog on rejection",
       refresh={refresh}
     />,
   );
-  expect(screen.getByText(/No contact details are saved/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+12025550101" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save phone number" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to save phone");
+  expect(screen.getByRole("button", { name: "Verify registration" })).toBeDisabled();
+  expect(verifyPortalPatient).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+});
+it("retains the review dialog when database verification is refused", async () => {
+  const w = workspace(),
+    refresh = vi.fn();
+  vi.mocked(verifyPortalPatient).mockResolvedValueOnce({
+    ok: false,
+    error: "Registration refused",
+  });
+  render(
+    <PortalRegistrationReview
+      workspace={w}
+      patient={w.patients[1]!}
+      onClose={vi.fn()}
+      refresh={refresh}
+    />,
+  );
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Verify registration" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Registration requires a phone or email",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Registration refused");
   expect(refresh).not.toHaveBeenCalled();
 });
 it("checks in a verified patient only after confirming arrival", async () => {

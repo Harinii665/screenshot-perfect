@@ -1,12 +1,18 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PortalRegistration } from "@/components/sections/PortalRegistration";
-import { registerPortalPatient, bookPortalAppointment } from "@/lib/portal.functions";
+import {
+  registerPortalPatient,
+  bookPortalAppointment,
+  updatePortalPatientPhone,
+} from "@/lib/portal.functions";
 import type { AppRole, PortalWorkspace } from "@/lib/portal-types";
 
 vi.mock("@/lib/portal.functions", () => ({
   registerPortalPatient: vi.fn(),
   bookPortalAppointment: vi.fn(),
+  updatePortalPatientPhone: vi.fn(),
+  verifyPortalPatient: vi.fn(),
 }));
 afterEach(() => {
   cleanup();
@@ -66,7 +72,7 @@ it("searches for an existing patient without exposing other hospitals' records",
   fireEvent.change(screen.getByLabelText("Search patients"), { target: { value: "absent" } });
   expect(screen.getByText("No matching patient records.")).toBeInTheDocument();
 });
-it("registers a patient with no email or phone from an explicit submission", async () => {
+it("requires phone, registers without email or account from an explicit submission", async () => {
   const refresh = vi.fn();
   vi.mocked(registerPortalPatient).mockResolvedValueOnce({
     ok: true,
@@ -82,6 +88,10 @@ it("registers a patient with no email or phone from an explicit submission", asy
   });
   fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "2000-01-02" } });
   expect(registerPortalPatient).not.toHaveBeenCalled();
+  expect(dialog.getByRole("button", { name: "Save patient" })).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "invalid" } });
+  expect(dialog.getByRole("button", { name: "Save patient" })).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 202 555 0101" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save patient" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   expect(registerPortalPatient).toHaveBeenCalledExactlyOnceWith({
@@ -89,7 +99,7 @@ it("registers a patient with no email or phone from an explicit submission", asy
       organizationId: org,
       name: "New Fictional Patient",
       birthDate: "2000-01-02",
-      phone: "",
+      phone: "+12025550101",
       email: "",
     }),
   });
@@ -105,6 +115,7 @@ it("keeps an unsuccessful registration open for review", async () => {
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Full name"), { target: { value: "Fictional Patient" } });
   fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "1995-04-12" } });
+  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 202 555 0101" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save patient" }));
   expect(await dialog.findByRole("alert")).toHaveTextContent("Potential duplicate");
   expect(refresh).not.toHaveBeenCalled();
@@ -115,6 +126,9 @@ it.each(["patient", "doctor", "management"] as const)(
   (role) => {
     render(<PortalRegistration workspace={workspace(role)} refresh={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Register patient" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Update phone number for/ }),
+    ).not.toBeInTheDocument();
   },
 );
 
@@ -147,6 +161,7 @@ it("can continue directly from registration to booking and retains registration 
     target: { value: "New Fictional Patient" },
   });
   fireEvent.change(dialog.getByLabelText("Date of birth"), { target: { value: "2000-01-02" } });
+  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 202 555 0101" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save and book appointment" }));
   expect(
     await dialog.findByText("New Fictional Patient", {}, { timeout: 10000 }),
@@ -165,5 +180,28 @@ it("can book directly for an existing patient from the directory", async () => {
   expect(dialog.getByText("Other Patient")).toBeInTheDocument();
   expect(dialog.getByText("PT-2")).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "Patient" })).not.toBeInTheDocument();
+  expect(registerPortalPatient).not.toHaveBeenCalled();
+});
+
+it("can update an existing complete patient's phone without re-registering", async () => {
+  const refresh = vi.fn();
+  vi.mocked(updatePortalPatientPhone).mockResolvedValueOnce({ ok: true, phone: "+12025550101" });
+  render(<PortalRegistration workspace={workspace()} refresh={refresh} />);
+  fireEvent.click(
+    screen.getByRole("button", { name: /Update phone number for Fictional Patient/ }),
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Phone number"), { target: { value: "+1 202 555 0101" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save phone number" }));
+  expect(await dialog.findByText("+12025550101")).toBeInTheDocument();
+  expect(updatePortalPatientPhone).toHaveBeenCalledExactlyOnceWith({
+    data: {
+      organizationId: org,
+      patientId: "one",
+      phone: "+12025550101",
+    },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Done" }));
+  expect(refresh).toHaveBeenCalledTimes(1);
   expect(registerPortalPatient).not.toHaveBeenCalled();
 });

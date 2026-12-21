@@ -3,15 +3,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import {
   patientRegistrationSchema,
+  normalizePatientPhone,
   probableDuplicate,
   searchPatients,
 } from "@/lib/portal-registration";
-import { savePatientRegistration } from "@/lib/portal-registration.server";
+import { savePatientRegistration, savePatientPhone } from "@/lib/portal-registration.server";
 import type { AppRole, PortalWorkspace } from "@/lib/portal-types";
 
 const org = "10000000-0000-4000-8000-000000000001";
 const otherOrg = "10000000-0000-4000-8000-000000000002";
-const request = { organizationId: org, name: "Fictional Patient", birthDate: "1995-04-12" };
+const phone = "+12025550101";
+const request = { organizationId: org, name: "Fictional Patient", birthDate: "1995-04-12", phone };
+const patientId = "30000000-0000-4000-8000-000000002001";
 const directory = [{ full_name: "Existing Person", dob: "1990-03-01" }];
 
 function database(
@@ -22,6 +25,7 @@ function database(
     directoryError?: boolean;
     duplicate?: boolean;
     registrationError?: boolean;
+    phoneUpdateError?: boolean;
   } = {},
 ) {
   const role = options.role === undefined ? "operations_staff" : options.role;
@@ -62,6 +66,11 @@ function database(
             : directory,
         error: options.directoryError ? { code: "42501", message: "denied" } : null,
       };
+    if (name === "update_patient_phone")
+      return {
+        data: options.phoneUpdateError ? null : (_data as { p_phone: string }).p_phone,
+        error: options.phoneUpdateError ? { code: "P0002", message: "Internal error" } : null,
+      };
     return {
       data: options.registrationError ? null : "new-id",
       error: options.registrationError
@@ -72,8 +81,17 @@ function database(
   return { db: { from, rpc } as unknown as SupabaseClient<Database>, rpc };
 }
 
-it("validates names, calendar dates and optional contacts", () => {
+it("validates names, calendar dates, required phone and optional email", () => {
   expect(patientRegistrationSchema.safeParse(request).success).toBe(true);
+  expect(patientRegistrationSchema.safeParse({ ...request, phone: undefined }).success).toBe(false);
+  expect(patientRegistrationSchema.safeParse({ ...request, phone: "" }).success).toBe(false);
+  expect(patientRegistrationSchema.safeParse({ ...request, phone: "+00 555 0101" }).success).toBe(
+    false,
+  );
+  expect(normalizePatientPhone("+1 (202) 555-0101")).toBe(phone);
+  expect(normalizePatientPhone("98765 43210")).toBe("+919876543210");
+  expect(normalizePatientPhone("123")).toBe("");
+  expect(normalizePatientPhone("+1234567890123456")).toBe("");
   expect(patientRegistrationSchema.safeParse({ ...request, name: "  " }).success).toBe(false);
   expect(patientRegistrationSchema.safeParse({ ...request, birthDate: "2026-02-31" }).success).toBe(
     false,
@@ -136,19 +154,20 @@ it.each(["operations_staff", "administrator"] as const)(
           p_medical_record_number: result.recordNumber,
           p_full_name: request.name,
           p_dob: request.birthDate,
+          p_phone: phone,
         },
       ],
     ]);
   },
 );
-it("passes optional contact details only when supplied", async () => {
+it("normalizes required phone and passes supplied email and gender", async () => {
   const { db, rpc } = database();
   expect(
     (
       await savePatientRegistration(db, "user", {
         ...request,
         gender: "Female",
-        phone: "+00 555 0101",
+        phone: "+1 (202) 555-0101",
         email: "example@example.org",
       })
     ).ok,
@@ -157,7 +176,7 @@ it("passes optional contact details only when supplied", async () => {
     "register_patient",
     expect.objectContaining({
       p_gender: "Female",
-      p_phone: "+00 555 0101",
+      p_phone: phone,
       p_email: "example@example.org",
     }),
   );
@@ -183,5 +202,54 @@ it("does not report successful registration on a database error or expose intern
   expect(result).toEqual({
     ok: false,
     error: "Patient could not be registered. Refresh the directory before trying again.",
+  });
+});
+
+it("does not call the database when a required phone is missing", async () => {
+  const { db, rpc } = database();
+  expect((await savePatientRegistration(db, "user", { ...request, phone: "" })).ok).toBe(false);
+  expect(rpc).not.toHaveBeenCalled();
+});
+it.each(["operations_staff", "administrator"] as const)(
+  "updates a phone on the same record as %s",
+  async (role) => {
+    const { db, rpc } = database({ role });
+    expect(
+      await savePatientPhone(db, "user", {
+        organizationId: org,
+        patientId,
+        phone: "+1 202 555 0101",
+      }),
+    ).toEqual({ ok: true, phone });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("update_patient_phone", {
+      p_organization_id: org,
+      p_patient_id: patientId,
+      p_phone: phone,
+    });
+  },
+);
+it.each([
+  { role: null },
+  { role: "doctor" as const },
+  { role: "patient" as const },
+  { role: "management" as const },
+  { fictional: false },
+  { memberOrg: otherOrg },
+])("rejects unauthorized contact updates: %j", async (options) => {
+  const { db, rpc } = database(options);
+  expect((await savePatientPhone(db, "user", { organizationId: org, patientId, phone })).ok).toBe(
+    false,
+  );
+  expect(rpc).not.toHaveBeenCalled();
+});
+it("rejects invalid phones and database failures without reporting success", async () => {
+  const { db, rpc } = database({ phoneUpdateError: true });
+  expect(
+    (await savePatientPhone(db, "user", { organizationId: org, patientId, phone: "" })).ok,
+  ).toBe(false);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(await savePatientPhone(db, "user", { organizationId: org, patientId, phone })).toEqual({
+    ok: false,
+    error: "Phone number could not be saved. Refresh records and retry.",
   });
 });

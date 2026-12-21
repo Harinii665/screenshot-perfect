@@ -78,14 +78,24 @@ export function PortalRegistration({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={p.registration} />
-                  {mayRegister && p.registration !== "Complete" && (
+                  {mayRegister && (
                     <Button
                       variant="outline"
                       size="sm"
-                      aria-label={"Review registration for " + p.name + " · " + p.recordNumber}
+                      aria-label={
+                        (p.registration === "Complete"
+                          ? "Update phone number for "
+                          : "Review registration for ") +
+                        p.name +
+                        " · " +
+                        p.recordNumber
+                      }
                       onClick={() => setReviewId(p.id)}
                     >
-                      <ClipboardCheck aria-hidden="true" /> Review registration
+                      <ClipboardCheck aria-hidden="true" />{" "}
+                      {p.registration === "Complete"
+                        ? "Update phone number"
+                        : "Review registration"}
                     </Button>
                   )}
                   {mayBook && (

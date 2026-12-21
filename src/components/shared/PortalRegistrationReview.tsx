@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { verifyPortalPatient } from "@/lib/portal.functions";
+import { updatePortalPatientPhone, verifyPortalPatient } from "@/lib/portal.functions";
+import { normalizePatientPhone, phoneValidationMessage } from "@/lib/portal-registration";
 import { canManageVisits, type PortalPatient } from "@/lib/portal-visit";
 import type { PortalWorkspace } from "@/lib/portal-types";
 
@@ -28,14 +29,71 @@ export function PortalRegistrationReview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
+  const [savedPhone, setSavedPhone] = useState(patient.phone ?? "");
+  const [phoneDraft, setPhoneDraft] = useState(patient.phone ?? "");
+  const [editingPhone, setEditingPhone] = useState(
+    patient.registration === "Complete" || (!patient.phone?.trim() && !patient.email?.trim()),
+  );
+  const [phoneChanged, setPhoneChanged] = useState(false);
+  const [savingPhone, setSavingPhone] = useState(false);
   const mayVerify = w.organization.isFictional && canManageVisits(w.role);
   const complete = patient.registration === "Complete";
   const identityMissing =
     !patient.name.trim() || !patient.recordNumber.trim() || !patient.birthDate;
-  const missingContact = !patient.phone?.trim() && !patient.email?.trim();
+  const missingContact = !savedPhone.trim() && !patient.email?.trim();
+  const working = busy || savingPhone;
+  function close() {
+    if (working) return;
+    onClose();
+    if (phoneChanged) refresh();
+  }
+  function startPhoneEdit() {
+    setPhoneDraft(savedPhone);
+    setEditingPhone(true);
+    setAcknowledged(false);
+    setError("");
+  }
+  async function savePhone() {
+    const phone = normalizePatientPhone(phoneDraft);
+    if (working || !mayVerify || !editingPhone || !phone) return;
+    setSavingPhone(true);
+    setError("");
+    try {
+      const result = await updatePortalPatientPhone({
+        data: { organizationId: w.organization.id, patientId: patient.id, phone },
+      });
+      if (!result.ok || result.phone !== phone) {
+        setError(
+          result.ok
+            ? "Phone update could not be confirmed. Refresh records and retry."
+            : result.error,
+        );
+        return;
+      }
+      setSavedPhone(result.phone);
+      setPhoneDraft(result.phone);
+      setEditingPhone(false);
+      setPhoneChanged(true);
+      setAcknowledged(false);
+      toast.success("Phone number saved");
+    } catch {
+      setError("Phone number could not be saved. Refresh records and retry.");
+    } finally {
+      setSavingPhone(false);
+    }
+  }
 
   async function verify() {
-    if (busy || !mayVerify || complete || !acknowledged || identityMissing) return;
+    if (
+      working ||
+      !mayVerify ||
+      complete ||
+      !acknowledged ||
+      identityMissing ||
+      missingContact ||
+      editingPhone
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -64,16 +122,16 @@ export function PortalRegistrationReview({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) close();
       }}
     >
       <DialogContent
         className="max-h-[90svh] overflow-y-auto"
         onEscapeKeyDown={(e) => {
-          if (busy) e.preventDefault();
+          if (working) e.preventDefault();
         }}
         onInteractOutside={(e) => {
-          if (busy) e.preventDefault();
+          if (working) e.preventDefault();
         }}
       >
         <DialogHeader>
@@ -90,7 +148,7 @@ export function PortalRegistrationReview({
           {[
             ["Patient ID", patient.recordNumber],
             ["Date of birth", patient.birthDate],
-            ["Phone", patient.phone],
+            ["Phone", savedPhone],
             ["Email", patient.email],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0">
@@ -106,10 +164,65 @@ export function PortalRegistrationReview({
         )}
         {missingContact && !complete && (
           <p className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
-            No contact details are saved. The current database requires a phone or email for
-            verification. Do not enter invented contact details; if verification is refused, the
-            registration policy needs correction.
+            No contact details are saved. Add a phone number to this existing record before
+            verifying registration.
           </p>
+        )}
+        {mayVerify && (
+          <div className="space-y-2 rounded-md border p-3">
+            {editingPhone ? (
+              <>
+                <label className="block space-y-1 text-sm font-medium">
+                  Phone number
+                  <input
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={40}
+                    className="w-full rounded-md border bg-background p-2.5 text-sm"
+                    value={phoneDraft}
+                    onChange={(e) => setPhoneDraft(e.target.value)}
+                    disabled={working}
+                    aria-describedby="review-phone-hint"
+                  />
+                </label>
+                <p id="review-phone-hint" className="text-xs text-muted-foreground">
+                  {phoneValidationMessage} Use fictional test contacts only in this private
+                  workspace.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    disabled={working || !normalizePatientPhone(phoneDraft)}
+                    onClick={() => void savePhone()}
+                  >
+                    {savingPhone ? "Saving…" : "Save phone number"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={working}
+                    onClick={() => {
+                      setEditingPhone(false);
+                      setPhoneDraft(savedPhone);
+                      setError("");
+                    }}
+                  >
+                    Cancel edit
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" disabled={working} onClick={startPhoneEdit}>
+                {savedPhone.trim() ? "Edit phone number" : "Add phone number"}
+              </Button>
+            )}
+            {phoneChanged && !editingPhone && (
+              <p role="status" className="text-xs text-muted-foreground">
+                Phone saved to this patient record.{" "}
+                {!complete && "Review the details and verify registration."}
+              </p>
+            )}
+          </div>
         )}
         {mayVerify && !complete && (
           <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
@@ -117,7 +230,7 @@ export function PortalRegistrationReview({
               type="checkbox"
               className="mt-0.5 size-4 accent-primary"
               checked={acknowledged}
-              disabled={busy || identityMissing}
+              disabled={working || identityMissing || missingContact || editingPhone}
               onChange={(e) => setAcknowledged(e.target.checked)}
             />
             I reviewed the patient's saved identity details and confirm they are correct.
@@ -129,12 +242,14 @@ export function PortalRegistrationReview({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            {complete ? "Close" : "Cancel"}
+          <Button variant="outline" disabled={working} onClick={close}>
+            {complete ? "Done" : "Cancel"}
           </Button>
           {mayVerify && !complete && (
             <Button
-              disabled={busy || identityMissing || !acknowledged}
+              disabled={
+                working || identityMissing || missingContact || editingPhone || !acknowledged
+              }
               onClick={() => void verify()}
             >
               {busy ? "Verifying…" : "Verify registration"}
