@@ -792,6 +792,14 @@ export type Database = {
         }
         Returns: Database["public"]["Enums"]["appointment_status"]
       }
+      update_patient_phone: {
+        Args: {
+          p_organization_id: string
+          p_patient_id: string
+          p_phone: string
+        }
+        Returns: string
+      }
       verify_patient_registration: {
         Args: { p_organization_id: string; p_patient_id: string }
         Returns: string
