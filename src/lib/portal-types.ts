@@ -32,6 +32,17 @@ export interface PortalWorkspace {
     closesAt: string;
     workingDays: number[];
     languages: string[];
+    reception?: {
+      defaultLanguage: string;
+      greetings: Partial<Record<"English" | "Telugu" | "Hindi", string>>;
+      mode: "hybrid" | "ai" | "human";
+      timeout: number;
+      overflow: boolean;
+      afterHours: boolean;
+      languageSwitch: boolean;
+      handover: boolean;
+      callback: boolean;
+    };
   } | null;
   departments?: { id: string; name: string }[];
   ownPractitionerIds?: string[];
@@ -83,6 +94,7 @@ export interface PortalWorkspace {
   }[];
   callbacks: {
     id: string;
+    callId?: string | null;
     callerName: string;
     callerPhone: string;
     reason: string | null;

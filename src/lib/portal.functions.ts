@@ -21,6 +21,9 @@ import {
   placePortalVisitInQueue,
 } from "./portal-visit.server";
 
+import { testCallSchema, linkedCallbackSchema, callbackChangeSchema } from "./portal-reception";
+import { saveTestCall, saveLinkedCallback, changeSavedCallback } from "./portal-reception.server";
+
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
@@ -177,4 +180,21 @@ export const changePortalConsultation = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<ActionResult> =>
     savePortalConsultationChange(context.supabase, context.userId, data),
+  );
+
+export const logPortalTestCall = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => testCallSchema.parse(d))
+  .handler(async ({ data, context }) => saveTestCall(context.supabase, context.userId, data));
+
+export const createPortalLinkedCallback = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => linkedCallbackSchema.parse(d))
+  .handler(async ({ data, context }) => saveLinkedCallback(context.supabase, context.userId, data));
+
+export const updatePortalCallback = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => callbackChangeSchema.parse(d))
+  .handler(async ({ data, context }) =>
+    changeSavedCallback(context.supabase, context.userId, data),
   );

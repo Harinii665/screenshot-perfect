@@ -92,7 +92,9 @@ export async function loadPortal(
     db.from("organizations").select("id, name, is_fictional").eq("id", org).maybeSingle(),
     db
       .from("clinic_settings")
-      .select("clinic_name, timezone, opens_at, closes_at, working_days, supported_languages")
+      .select(
+        "clinic_name, timezone, opens_at, closes_at, working_days, supported_languages, default_language, greetings, routing_mode, overflow_timeout_seconds, overflow_enabled, after_hours_enabled, language_switch_enabled, staff_handover_enabled, callback_enabled",
+      )
       .eq("organization_id", org)
       .maybeSingle(),
     db
@@ -125,6 +127,25 @@ export async function loadPortal(
       closesAt: clinicRes.data.closes_at.slice(0, 5),
       workingDays: clinicRes.data.working_days,
       languages: clinicRes.data.supported_languages,
+      reception: {
+        defaultLanguage: clinicRes.data.default_language,
+        greetings: Object.fromEntries(
+          Object.entries(
+            clinicRes.data.greetings &&
+              typeof clinicRes.data.greetings === "object" &&
+              !Array.isArray(clinicRes.data.greetings)
+              ? clinicRes.data.greetings
+              : {},
+          ).filter(([, value]) => typeof value === "string"),
+        ),
+        mode: clinicRes.data.routing_mode,
+        timeout: clinicRes.data.overflow_timeout_seconds,
+        overflow: clinicRes.data.overflow_enabled,
+        afterHours: clinicRes.data.after_hours_enabled,
+        languageSwitch: clinicRes.data.language_switch_enabled,
+        handover: clinicRes.data.staff_handover_enabled,
+        callback: clinicRes.data.callback_enabled,
+      },
     },
     departments: deptRes.data ?? [],
     ...(role === "doctor"
@@ -242,7 +263,7 @@ export async function loadPortal(
         .limit(50),
       db
         .from("callback_requests")
-        .select("id, caller_name, caller_phone, reason, preferred_time_window, status")
+        .select("id, call_id, caller_name, caller_phone, reason, preferred_time_window, status")
         .eq("organization_id", org)
         .order("created_at", { ascending: false })
         .limit(50),
@@ -267,6 +288,7 @@ export async function loadPortal(
     }));
     workspace.callbacks = (callbacks.data ?? []).map((c) => ({
       id: c.id,
+      callId: c.call_id,
       callerName: c.caller_name,
       callerPhone: c.caller_phone,
       reason: c.reason,

@@ -25,6 +25,7 @@ import { PortalAppointments } from "./PortalAppointments";
 import { PortalRegistration } from "./PortalRegistration";
 import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
+import { PortalCallCentre, PortalCallbacks } from "./PortalCallCentre";
 import { PortalPasswordSettings } from "./PortalPasswordSettings";
 
 type W = PortalWorkspace;
@@ -157,8 +158,8 @@ function sectionDescription(section: string) {
     "queue-centre": "Review issued queue tokens and manage waiting patients.",
     consultations: "Review assigned arrivals, start and complete consultations.",
     "visit-status": "Follow the saved status of your upcoming and active visits.",
-    "call-centre": "Stored call history and callback requests.",
-    enquiries: "Stored callback requests.",
+    "call-centre": "Test the voice receptionist, save calls and manage callback requests.",
+    enquiries: "Manage saved callback requests.",
     organisations: "Your current authorised organisation and clinic.",
     users: "Manage invitations and review organisation membership.",
     "roles-permissions": "Review the roles available within this organisation.",
@@ -218,14 +219,8 @@ function PortalSection({
         />
       </div>
     );
-  if (section === "call-centre")
-    return (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <CallList w={w} />
-        <CallbackList w={w} />
-      </div>
-    );
-  if (section === "enquiries") return <CallbackList w={w} />;
+  if (section === "call-centre") return <PortalCallCentre workspace={w} refresh={refresh} />;
+  if (section === "enquiries") return <PortalCallbacks workspace={w} refresh={refresh} />;
   if (section === "organisations" || section === "scheduling-policies") return <Clinic w={w} />;
   if (section === "practitioners") return <Practitioners w={w} />;
   if (section === "users")
@@ -462,31 +457,6 @@ function AppointmentList({
         </ul>
       ) : (
         <Empty>No matching authorised appointments.</Empty>
-      )}
-    </SectionCard>
-  );
-}
-function CallList({ w }: { w: W }) {
-  return (
-    <SectionCard title="Call history">
-      {w.calls.length ? (
-        <ul className="divide-y text-sm">
-          {w.calls.map((c) => (
-            <li key={c.id} className="space-y-1 py-3">
-              <div className="flex flex-wrap justify-between gap-2">
-                <p className="font-medium">
-                  {title(c.category)} · {c.language}
-                </p>
-                <StatusBadge status={title(c.status)} />
-              </div>
-              <p className="text-muted-foreground">
-                {time(c.startedAt, w)} · {title(c.outcome ?? "in progress")}
-              </p>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty>No saved calls.</Empty>
       )}
     </SectionCard>
   );
