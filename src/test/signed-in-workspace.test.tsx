@@ -158,6 +158,7 @@ it("keeps joining other organisations accessible from the account page", () => {
   section = "account";
   mount("operations_staff");
   expect(screen.getByRole("button", { name: "Accept invitation" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Change password" })).toBeDisabled();
   expect(screen.getByRole("link", { name: "Explore public demo separately" })).toHaveAttribute(
     "href",
     "/app/$workspace",

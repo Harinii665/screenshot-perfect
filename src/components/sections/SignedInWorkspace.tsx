@@ -25,6 +25,7 @@ import { PortalAppointments } from "./PortalAppointments";
 import { PortalRegistration } from "./PortalRegistration";
 import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
+import { PortalPasswordSettings } from "./PortalPasswordSettings";
 
 type W = PortalWorkspace;
 type Appointment = W["appointments"][number];
@@ -271,6 +272,11 @@ function PortalSection({
         </Button>
       </SectionCard>
       <InvitationAcceptance refresh={acceptRefresh} />
+      <PortalPasswordSettings
+        key={data.profile.id}
+        userId={data.profile.id}
+        email={data.profile.email}
+      />
     </div>
   );
 }
