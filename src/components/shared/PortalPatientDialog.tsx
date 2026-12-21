@@ -22,12 +22,16 @@ export function PortalPatientDialog({
   initialPatientId,
   onClose,
   refresh,
+  onBooked,
+  onPatientRegistered,
 }: {
   workspace: PortalWorkspace;
   initialMode: "booking" | "registration";
   initialPatientId?: string | undefined;
   onClose: () => void;
   refresh: () => void;
+  onBooked?: (appointmentId: string) => void;
+  onPatientRegistered?: (patient: Patient) => void;
 }) {
   const [mode, setMode] = useState(initialMode);
   const [registered, setRegistered] = useState<Patient>();
@@ -100,6 +104,7 @@ export function PortalPatientDialog({
               canContinue={mayBook}
               bookingFirst={initialMode === "booking"}
               onSaved={(patient, continueToBooking) => {
+                onPatientRegistered?.(patient);
                 toast.success("Patient registered", {
                   description: patient.recordNumber + " · Registration pending review",
                 });
@@ -126,7 +131,8 @@ export function PortalPatientDialog({
               fixedPatient={fixedPatient}
               onRegister={mayRegister && !fixedPatient ? () => setMode("registration") : undefined}
               onBusy={setBusy}
-              onSaved={() => {
+              onSaved={(appointmentId) => {
+                onBooked?.(appointmentId);
                 toast.success("Appointment booked");
                 onClose();
                 refresh();

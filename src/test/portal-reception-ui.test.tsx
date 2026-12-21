@@ -1,3 +1,4 @@
+import { clinicDate, calendarDayPlus, clinicInstant } from "@/lib/portal-appointments";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PortalCallCentre, PortalCallbacks } from "@/components/sections/PortalCallCentre";
@@ -5,6 +6,9 @@ import {
   logPortalTestCall,
   createPortalLinkedCallback,
   updatePortalCallback,
+  matchPortalBookingPatient,
+  getPortalAvailability,
+  bookPortalAppointment,
 } from "@/lib/portal.functions";
 import { HISTORY_KEY } from "@/lib/receptionist";
 import type { PortalWorkspace } from "@/lib/portal-types";
@@ -13,6 +17,9 @@ vi.mock("@/lib/portal.functions", () => ({
   logPortalTestCall: vi.fn(),
   createPortalLinkedCallback: vi.fn(),
   updatePortalCallback: vi.fn(),
+  matchPortalBookingPatient: vi.fn(),
+  getPortalAvailability: vi.fn(),
+  bookPortalAppointment: vi.fn(),
 }));
 vi.mock("@/components/sections/CloudReception", () => ({ CloudReception: () => null }));
 vi.mock("@/components/shared/PortalPatientDialog", () => ({
@@ -173,4 +180,77 @@ it("does not expose the call simulator to a patient", () => {
     <PortalCallCentre workspace={{ ...workspace, role: "patient" }} refresh={vi.fn()} />,
   );
   expect(container).toBeEmptyDOMElement();
+});
+
+it("books during a private call only after explicit confirmation and keeps the call active", async () => {
+  const doctor = {
+    id: "60000000-0000-4000-8000-000000000006",
+    name: "Dr. Elena Marsh",
+    specialty: "General Medicine",
+    hasAccount: true,
+    isActive: true,
+    isBookable: true,
+    durationMinutes: 30,
+  };
+  const date = calendarDayPlus(clinicDate(new Date(), "Asia/Kolkata"), 1);
+  const startsAt = clinicInstant(date, "10:00", "Asia/Kolkata")!.toISOString();
+  vi.mocked(matchPortalBookingPatient).mockResolvedValue({ ok: true, patientId });
+  vi.mocked(getPortalAvailability).mockResolvedValue({
+    ok: true,
+    month: date.slice(0, 7),
+    durationMinutes: 30,
+    days: [{ date, state: "available", slots: [{ label: "10:00", startsAt, available: true }] }],
+  });
+  vi.mocked(bookPortalAppointment).mockResolvedValue({
+    ok: true,
+    appointmentId: "70000000-0000-4000-8000-000000000007",
+  });
+  vi.mocked(logPortalTestCall).mockResolvedValue({ ok: true, callId });
+  const refresh = vi.fn();
+  render(
+    <PortalCallCentre workspace={{ ...workspace, practitioners: [doctor] }} refresh={refresh} />,
+  );
+  fireEvent.change(screen.getByLabelText("Scenario"), { target: { value: "busy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start simulated call" }));
+  async function send(value: string, reply: RegExp) {
+    fireEvent.change(screen.getByLabelText("Type a request instead"), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(screen.getAllByText(reply).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByLabelText("Type a request instead")).not.toBeDisabled());
+  }
+  await send("I want to book an appointment", /Please say or type the registered phone number/);
+  await send("+12025550101", /Now give the date of birth/);
+  await send("12-08-2000", /Choose a doctor by number/);
+  expect(matchPortalBookingPatient).toHaveBeenCalledWith({
+    data: { organizationId: org, phone: "+12025550101", birthDate: "2000-08-12" },
+  });
+  expect(screen.queryByText("+12025550101")).not.toBeInTheDocument();
+  expect(screen.queryByText("12-08-2000", { exact: true })).not.toBeInTheDocument();
+  await send("1", /Which date/);
+  await send("tomorrow", /Choose a listed time/);
+  await send("1", /Nothing is booked yet/);
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+  await send("confirm", /Your appointment has been booked successfully/);
+  expect(bookPortalAppointment).toHaveBeenCalledTimes(1);
+  expect(bookPortalAppointment).toHaveBeenCalledWith({
+    data: {
+      organizationId: org,
+      patientId,
+      practitionerId: doctor.id,
+      startsAt,
+      type: "Consultation",
+    },
+  });
+  expect(screen.getByRole("button", { name: "End call" })).toBeEnabled();
+  expect(refresh).not.toHaveBeenCalled();
+  await send("I want to book an appointment", /Your appointment has been booked successfully/);
+  expect(bookPortalAppointment).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "End call" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save call record" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(logPortalTestCall).toHaveBeenCalledWith({
+    data: expect.objectContaining({ bookedDuringCall: true, topics: ["booking"] }),
+  });
+  expect(JSON.stringify(vi.mocked(logPortalTestCall).mock.calls)).not.toContain("+12025550101");
 });

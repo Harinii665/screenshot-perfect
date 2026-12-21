@@ -13,6 +13,7 @@ import {
 } from "./portal-reception";
 import type { ActionResult } from "./portal-types";
 import type { z } from "zod";
+import { bookingIdentitySchema } from "./portal-conversation";
 
 type Db = SupabaseClient<Database>;
 async function allowed(db: Db, userId: string, org: string) {
@@ -154,4 +155,25 @@ export async function changeSavedCallback(
       error: "Callback is no longer open or could not be updated. Refresh records.",
     };
   return { ok: true };
+}
+
+// Matching fictional records is a staff workflow, not patient authentication.
+export async function identifyBookingPatient(
+  db: Db,
+  userId: string,
+  input: unknown,
+): Promise<ActionResult<{ patientId: string }>> {
+  const parsed = bookingIdentitySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "No unique patient match." };
+  const { organizationId, phone, birthDate } = parsed.data;
+  if (!(await allowed(db, userId, organizationId))) return denied;
+  const directory = await db
+    .rpc("list_patient_directory", { p_organization_id: organizationId }, { count: "exact" })
+    .eq("dob", birthDate)
+    .select("id,phone");
+  if (directory.error || !directory.data || directory.count !== directory.data.length)
+    return { ok: false, error: "No unique patient match." };
+  const matches = directory.data.filter((p) => normalizePatientPhone(p.phone ?? "") === phone);
+  if (matches.length !== 1) return { ok: false, error: "No unique patient match." };
+  return { ok: true, patientId: matches[0]!.id };
 }

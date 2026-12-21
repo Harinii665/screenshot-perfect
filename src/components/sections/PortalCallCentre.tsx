@@ -21,11 +21,14 @@ import {
   requestTransfer,
   summarizeReception,
   topicLabels,
+  type Language,
   type Scenario,
   type CallStatus,
 } from "@/lib/receptionist";
 import {
   browserTestSummary,
+  bookedDuringCall,
+  uncertainCallBooking,
   canManageCalls,
   isBrowserTest,
   privateReceptionSettings,
@@ -37,8 +40,17 @@ import {
   logPortalTestCall,
   createPortalLinkedCallback,
   updatePortalCallback,
+  matchPortalBookingPatient,
+  getPortalAvailability,
+  bookPortalAppointment,
 } from "@/lib/portal.functions";
 import type { PortalWorkspace } from "@/lib/portal-types";
+import {
+  advanceBooking,
+  bookingPrompt,
+  type BookingState,
+  type BookingTurnHandler,
+} from "@/lib/portal-conversation";
 import { ReceptionInput } from "./ReceptionInput";
 import { CloudReception } from "./CloudReception";
 
@@ -175,7 +187,17 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
                   {linked && (
                     <p className="text-xs text-muted-foreground">Linked callback request saved.</p>
                   )}
+                  {bookedDuringCall(c.handoverNotes) && (
+                    <p className="text-sm font-medium">Appointment booked during call.</p>
+                  )}
+                  {uncertainCallBooking(c.handoverNotes) && (
+                    <p className="text-sm font-medium">
+                      Booking unconfirmed. Check Appointments before retrying.
+                    </p>
+                  )}
                   {browserTest &&
+                    !bookedDuringCall(c.handoverNotes) &&
+                    !uncertainCallBooking(c.handoverNotes) &&
                     (c.category === "booking" ||
                       browserTestSummary(c.handoverNotes)?.includes("booking")) &&
                     canBook(w.role) &&
@@ -219,6 +241,18 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
   const [resolved, setResolved] = useState(false);
   const [discard, setDiscard] = useState(false);
   const busyRef = useRef(false);
+  const [bookingState, setBookingState] = useState<BookingState | null>(null);
+  const bookingRef = useRef<BookingState | null>(null);
+  const bookingBusyRef = useRef(false);
+  const [bookingBusy, setBookingBusy] = useState(false);
+  const [staffBooking, setStaffBooking] = useState(false);
+  const [extraPatients, setExtraPatients] = useState<PortalWorkspace["patients"]>([]);
+  const mayBook =
+    canBook(w.role) && !!w.clinic && w.practitioners.some((p) => p.isActive && p.isBookable);
+  function changeBooking(state: BookingState | null) {
+    bookingRef.current = state;
+    setBookingState(state);
+  }
   const latest = active ?? calls[0];
   const pending = active?.status === "ringing" || active?.status === "transfer";
   const finished = !!latest && !active;
@@ -227,6 +261,84 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
   useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [latest?.id, latest?.messages.length]);
+
+  const onBookingTurn: BookingTurnHandler = async (text, language, intent, signal) => {
+    if (!active || active.status !== "ai" || !mayBook || signal?.aborted) return false;
+    if (!active.settings.profile.languages.includes(language)) language = active.language;
+    const current = bookingRef.current;
+    if (bookingBusyRef.current) return true;
+    if (
+      (!current ||
+        current.step === "done" ||
+        current.step === "uncertain" ||
+        current.step === "staff") &&
+      intent !== "booking"
+    )
+      return false;
+    // Fixed administrative requests keep their existing handover behaviour during booking.
+    if (current && (intent === "staff" || intent === "callback")) {
+      changeBooking(null);
+      return false;
+    }
+    const callId = active.id;
+    function addTurn(message: string, privateInput: boolean, bookedId?: string, uncertain = false) {
+      update((call) =>
+        call.id !== callId || call.status !== "ai"
+          ? call
+          : {
+              ...call,
+              language,
+              bookingRequested: true,
+              ...(bookedId ? { bookingId: bookedId } : {}),
+              ...(uncertain ? { bookingUncertain: true } : {}),
+              messages: [
+                ...call.messages,
+                {
+                  speaker: "Caller",
+                  language,
+                  text: privateInput ? "[Booking identity details withheld]" : text,
+                  intent: "booking",
+                },
+                { speaker: "AI", language, text: message },
+              ],
+            },
+      );
+    }
+    if (!current) {
+      // Do not start a second booking for the same call.
+      if (active.bookingId || active.bookingUncertain) return true;
+      changeBooking({ step: "phone" });
+      addTurn(bookingPrompt(language), false);
+      return true;
+    }
+    bookingBusyRef.current = true;
+    setBookingBusy(true);
+    try {
+      const result = await advanceBooking(current, text, language, w, {
+        identify: (data) => matchPortalBookingPatient({ data }),
+        availability: (data) => getPortalAvailability({ data }),
+        book: (data) => bookPortalAppointment({ data }),
+      });
+      // A successful database write must still be reflected if only the input widget was unmounted.
+      if (signal?.aborted && !result.bookedId && result.state.step !== "uncertain") return true;
+      changeBooking(result.state);
+      addTurn(
+        result.message,
+        current.step === "phone" || current.step === "birth",
+        result.bookedId,
+        result.state.step === "uncertain",
+      );
+      if (result.bookedId) toast.success("Appointment booked during call");
+      return true;
+    } finally {
+      bookingBusyRef.current = false;
+      setBookingBusy(false);
+    }
+  };
+  function resetBooking() {
+    changeBooking(null);
+    setStaffBooking(false);
+  }
 
   async function save() {
     if (!latest || busyRef.current) return;
@@ -248,11 +360,16 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
         description:
           latest.status === "callback"
             ? "Create the callback request from Call history."
-            : latest.bookingRequested
-              ? "Open appointment booking from Call history."
-              : "Saved to this organisation.",
+            : latest.bookingId
+              ? "Appointment already booked during this call."
+              : latest.bookingUncertain
+                ? "Check appointments before retrying."
+                : latest.bookingRequested
+                  ? "Open appointment booking from Call history."
+                  : "Saved to this organisation.",
       });
       clearHistory();
+      resetBooking();
       refresh();
     } catch {
       setError("Save not confirmed. Retry this same test call or check call history.");
@@ -292,6 +409,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
           onClick={() => {
             setResolved(false);
             setError("");
+            resetBooking();
             begin(scenario);
           }}
         >
@@ -320,18 +438,39 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
                 </Button>
               )}
               {active?.status === "ai" && active.settings.handover && (
-                <Button variant="outline" onClick={() => update(requestTransfer)}>
+                <Button
+                  disabled={bookingBusy || staffBooking}
+                  variant="outline"
+                  onClick={() => {
+                    resetBooking();
+                    update(requestTransfer);
+                  }}
+                >
                   <PhoneForwarded />
                   Request staff
                 </Button>
               )}
               {active?.status === "ai" && active.settings.callback && (
-                <Button variant="outline" onClick={() => update(requestCallback)}>
+                <Button
+                  disabled={bookingBusy || staffBooking}
+                  variant="outline"
+                  onClick={() => {
+                    resetBooking();
+                    update(requestCallback);
+                  }}
+                >
                   Request callback
                 </Button>
               )}
               {active && (
-                <Button variant="destructive" onClick={() => update(endCall)}>
+                <Button
+                  disabled={bookingBusy || staffBooking}
+                  variant="destructive"
+                  onClick={() => {
+                    resetBooking();
+                    update(endCall);
+                  }}
+                >
                   End call
                 </Button>
               )}
@@ -355,7 +494,17 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
                     phone number.
                   </p>
                 )}
-                {latest.bookingRequested && (
+                {latest.bookingId && (
+                  <p className="text-sm font-medium">
+                    Appointment already saved. Saving the call only saves its history.
+                  </p>
+                )}
+                {latest.bookingUncertain && (
+                  <p role="alert" className="text-sm">
+                    Check Appointments before trying to book again.
+                  </p>
+                )}
+                {latest.bookingRequested && !latest.bookingId && !latest.bookingUncertain && (
                   <p className="text-sm text-muted-foreground">
                     Save this call, then use Open appointment booking from call history.
                   </p>
@@ -388,27 +537,62 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
         description="Test opening hours, booking enquiries, staff handover and callbacks."
         contentClassName="space-y-3"
       >
-        {active?.status === "ai" && (
+        {active?.status === "ai" && !staffBooking && (
           <CloudReception
             key={"cloud" + active.id}
             callId={active.id}
             language={active.language}
             languages={active.settings.profile.languages}
+            bookingActive={
+              !!bookingState && !["done", "staff", "uncertain"].includes(bookingState.step)
+            }
+            onBookingTurn={onBookingTurn}
           />
         )}
-        {active?.status === "ai" && !audio.cloudCode && (
+        {active?.status === "ai" && !audio.cloudCode && !staffBooking && (
           <ReceptionInput
             key={active.id}
             callId={active.id}
             initialLanguage={active.language}
             allowedLanguages={active.settings.profile.languages}
+            bookingActive={
+              !!bookingState && !["done", "staff", "uncertain"].includes(bookingState.step)
+            }
+            onBookingTurn={onBookingTurn}
           />
         )}
         {active?.bookingRequested && (
-          <p className="rounded-md border p-3 text-sm">
-            Booking enquiry recognised. Finish and save the call to open the real organisation
-            booking form. No appointment has been booked yet.
-          </p>
+          <div className="rounded-md border p-3 space-y-2 text-sm">
+            {active.bookingId ? (
+              <p className="font-medium">
+                Appointment booked during call. No further booking is required.
+              </p>
+            ) : active.bookingUncertain ? (
+              <p role="alert">Booking unconfirmed. Check Appointments before retrying.</p>
+            ) : (
+              <>
+                <p>
+                  {bookingBusy
+                    ? "Checking booking details…"
+                    : "Booking in progress. Follow the receptionist’s prompts, or use staff assistance. No appointment has been booked yet."}
+                </p>
+                {mayBook && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={bookingBusy || staffBooking}
+                    onClick={() => {
+                      changeBooking({ step: "staff" });
+                      audio.stopSpeech();
+                      setStaffBooking(true);
+                    }}
+                  >
+                    Book with staff
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         )}
         <div ref={transcript} className="max-h-80 space-y-2 overflow-auto" aria-live="polite">
           {!latest?.messages.length && (
@@ -452,14 +636,43 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             </div>
           )}
       </SectionCard>
+      {staffBooking && active && (
+        <PortalPatientDialog
+          workspace={{
+            ...w,
+            patients: [
+              ...w.patients.filter((p) => !extraPatients.some((e) => e.id === p.id)),
+              ...extraPatients,
+            ],
+          }}
+          initialMode="booking"
+          onClose={() => setStaffBooking(false)}
+          refresh={() => {}}
+          onPatientRegistered={(patient) =>
+            setExtraPatients((previous) => [
+              ...previous.filter((p) => p.id !== patient.id),
+              patient,
+            ])
+          }
+          onBooked={(appointmentId) => {
+            changeBooking({ step: "done" });
+            update((call) =>
+              call.id === active.id
+                ? { ...call, bookingRequested: true, bookingId: appointmentId }
+                : call,
+            );
+          }}
+        />
+      )}
       {discard && (
         <ConfirmDialog
           open
           title="Discard this unsaved call?"
-          description="Discard the browser session. Any record that was already saved remains in call history."
+          description="Discard the browser session. Any saved appointment or registration remains in the organisation database."
           confirmLabel="Discard test"
           onConfirm={() => {
             clearHistory();
+            resetBooking();
             setError("");
             setResolved(false);
           }}

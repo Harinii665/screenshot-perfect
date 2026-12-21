@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useReception } from "@/lib/receptionist-store";
-import { sampleConversation, submitReceptionInput, type Language } from "@/lib/receptionist";
+import type { BookingTurnHandler } from "@/lib/portal-conversation";
+import {
+  classifyReceptionInput,
+  inputLanguage,
+  sampleConversation,
+  submitReceptionInput,
+  type Language,
+} from "@/lib/receptionist";
 
 type RecognitionResult = { isFinal: boolean; 0: { transcript: string } };
 interface Recognition {
@@ -21,18 +28,49 @@ type RecognitionWindow = Window & {
 };
 const locales: Record<Language, string> = { English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN" };
 const examples: Record<Language, string[]> = {
-  English: ["What are the clinic opening hours?", "I want to speak to a human", "Please call me back", "I want to book an appointment"],
-  Telugu: ["క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది?", "సిబ్బందితో మాట్లాడాలి", "నాకు తిరిగి కాల్ చేయండి", "నాకు అపాయింట్‌మెంట్ కావాలి"],
-  Hindi: ["क्लिनिक कब खुलता है?", "मुझे स्टाफ से बात करनी है", "मुझे वापस कॉल करें", "मुझे अपॉइंटमेंट बुक करना है"],
+  English: [
+    "What are the clinic opening hours?",
+    "I want to speak to a human",
+    "Please call me back",
+    "I want to book an appointment",
+  ],
+  Telugu: [
+    "క్లినిక్ ఎప్పుడు తెరిచి ఉంటుంది?",
+    "సిబ్బందితో మాట్లాడాలి",
+    "నాకు తిరిగి కాల్ చేయండి",
+    "నాకు అపాయింట్‌మెంట్ కావాలి",
+  ],
+  Hindi: [
+    "क्लिनिक कब खुलता है?",
+    "मुझे स्टाफ से बात करनी है",
+    "मुझे वापस कॉल करें",
+    "मुझे अपॉइंटमेंट बुक करना है",
+  ],
 };
 
-export function ReceptionInput({ callId, initialLanguage, allowedLanguages }: { callId: string; initialLanguage: Language; allowedLanguages: Language[] }) {
+export function ReceptionInput({
+  callId,
+  initialLanguage,
+  allowedLanguages,
+  bookingActive,
+  onBookingTurn,
+}: {
+  callId: string;
+  initialLanguage: Language;
+  allowedLanguages: Language[];
+  bookingActive?: boolean;
+  onBookingTurn?: BookingTurnHandler;
+}) {
   const { update, audio } = useReception();
   const [language, setLanguage] = useState(initialLanguage);
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const turn = useRef<AbortController | null>(null);
   const [notice, setNotice] = useState("");
-  const [availability, setAvailability] = useState<"checking" | "ready" | "insecure" | "unsupported">("checking");
+  const [availability, setAvailability] = useState<
+    "checking" | "ready" | "insecure" | "unsupported"
+  >("checking");
   const recognition = useRef<Recognition | null>(null);
   const timeout = useRef<number | undefined>(undefined);
 
@@ -42,19 +80,31 @@ export function ReceptionInput({ callId, initialLanguage, allowedLanguages }: { 
     recognition.current = null;
     if (session) {
       session.onresult = session.onerror = session.onend = null;
-      try { session.abort(); } catch { /* already stopped */ }
+      try {
+        session.abort();
+      } catch {
+        /* already stopped */
+      }
     }
   }
   useEffect(() => {
     const w = window as RecognitionWindow;
-    setAvailability(!window.isSecureContext ? "insecure" :
-      w.SpeechRecognition || w.webkitSpeechRecognition ? "ready" : "unsupported");
+    setAvailability(
+      !window.isSecureContext
+        ? "insecure"
+        : w.SpeechRecognition || w.webkitSpeechRecognition
+          ? "ready"
+          : "unsupported",
+    );
     // Release the microphone on transfer, call end, or navigation.
-    return cancel;
+    return () => {
+      cancel();
+      turn.current?.abort();
+    };
   }, []);
 
   function listen() {
-    if (recognition.current || availability !== "ready") return;
+    if (processing || recognition.current || availability !== "ready") return;
     const w = window as RecognitionWindow;
     const Constructor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Constructor) return;
@@ -67,9 +117,13 @@ export function ReceptionInput({ callId, initialLanguage, allowedLanguages }: { 
       session.lang = locales[language];
       session.continuous = false;
       session.interimResults = false;
-      session.onresult = event => {
+      session.onresult = (event) => {
         if (recognition.current !== session) return;
-        const final = Array.from(event.results).filter(r => r.isFinal).map(r => r[0].transcript).join(" ").trim();
+        const final = Array.from(event.results)
+          .filter((r) => r.isFinal)
+          .map((r) => r[0].transcript)
+          .join(" ")
+          .trim();
         if (final) {
           // Stop recognition before the reply can play, and ignore duplicate events.
           cancel();
@@ -78,11 +132,13 @@ export function ReceptionInput({ callId, initialLanguage, allowedLanguages }: { 
           submit(final);
         }
       };
-      session.onerror = event => {
+      session.onerror = (event) => {
         if (recognition.current !== session) return;
-        setNotice(event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "Microphone or recognition permission was denied. Check browser permissions or type instead."
-          : "Speech recognition was unavailable or did not hear you. Try again or type instead.");
+        setNotice(
+          event.error === "not-allowed" || event.error === "service-not-allowed"
+            ? "Microphone or recognition permission was denied. Check browser permissions or type instead."
+            : "Speech recognition was unavailable or did not hear you. Try again or type instead.",
+        );
         cancel();
         setListening(false);
       };
@@ -107,47 +163,163 @@ export function ReceptionInput({ callId, initialLanguage, allowedLanguages }: { 
   }
 
   function submit(text: string) {
-    update((call, now) => call.id === callId ? submitReceptionInput(call, text, language, now) : call);
+    if (turn.current) return;
+    const detected = inputLanguage(text, language);
+    const intent = classifyReceptionInput(text, detected);
+    if (onBookingTurn && (bookingActive || intent === "booking")) {
+      const task = new AbortController();
+      turn.current = task;
+      setProcessing(true);
+      audio.stopSpeech();
+      void onBookingTurn(text, detected, intent, task.signal)
+        .then((handled) => {
+          if (!handled && !task.signal.aborted)
+            update((call, now) =>
+              call.id === callId ? submitReceptionInput(call, text, language, now) : call,
+            );
+        })
+        .catch(() => {
+          if (!task.signal.aborted)
+            setNotice("Request could not be processed. Ask staff for help.");
+        })
+        .finally(() => {
+          if (!task.signal.aborted) {
+            turn.current = null;
+            setProcessing(false);
+          }
+        });
+      return;
+    }
+    update((call, now) =>
+      call.id === callId ? submitReceptionInput(call, text, language, now) : call,
+    );
   }
   function send() {
-    if (listening || !draft.trim()) return;
+    if (processing || listening || !draft.trim()) return;
     submit(draft);
     setDraft("");
     setNotice("");
   }
-  return <div className="space-y-3 rounded-lg border p-3">
-    <p className="text-xs text-muted-foreground">Browser speech recognition may send audio to your browser's speech service. Use fictional phrases only. Select your language, then click Speak for each turn. Recognised speech is sent automatically, including supported simulated staff and callback requests.</p>
-    <label className="block space-y-1 text-sm font-medium">
-      Input language
-      <select value={language} disabled={listening} onChange={event => setLanguage(event.target.value as Language)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-        {allowedLanguages.map(lang => <option key={lang}>{lang}</option>)}
-      </select>
-    </label>
-    <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" disabled={availability !== "ready"} onClick={() => {
-        if (listening) { cancel(); setListening(false); setNotice("Microphone stopped."); } else listen();
-      }}>{listening ? <MicOff /> : <Mic />}{listening ? "Stop microphone" : "Speak"}</Button>
-      <Button size="sm" variant="ghost" disabled={listening || !audio.enabled} onClick={audio.replay}><Volume2 />Replay last response</Button>
-    </div>
-    {availability === "insecure" && <p className="text-xs text-muted-foreground">Open the app through localhost or HTTPS to use the microphone. You can still type here.</p>}
-    {availability === "unsupported" && <p className="text-xs text-muted-foreground">This browser does not expose speech recognition. Try another browser or type here.</p>}
-    {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
-    <form className="space-y-2" onSubmit={event => { event.preventDefault(); send(); }}>
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">
+        Browser speech recognition may send audio to your browser's speech service. Use fictional
+        phrases only. Select your language, then click Speak for each turn. Recognised speech is
+        sent automatically, including supported simulated staff and callback requests.
+      </p>
       <label className="block space-y-1 text-sm font-medium">
-        Type a request instead
-        <textarea value={draft} maxLength={300} rows={2} disabled={listening} onChange={event => setDraft(event.target.value)} placeholder="Type a fictional request" className="w-full rounded-md border border-input bg-background p-2 text-sm" />
+        Input language
+        <select
+          value={language}
+          disabled={listening || processing}
+          onChange={(event) => setLanguage(event.target.value as Language)}
+          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+        >
+          {allowedLanguages.map((lang) => (
+            <option key={lang}>{lang}</option>
+          ))}
+        </select>
       </label>
-      <Button type="submit" size="sm" disabled={listening || !draft.trim()}><Send />Send request</Button>
-    </form>
-    <p className="text-xs text-muted-foreground">Try one of these supported demo phrases:</p>
-    <div className="flex flex-wrap gap-2">
-      {examples[language].map(phrase => <Button key={phrase} variant="outline" size="sm" className="h-auto whitespace-normal text-left" disabled={listening} onClick={() => setDraft(phrase)}>{phrase}</Button>)}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={availability !== "ready" || processing}
+          onClick={() => {
+            if (listening) {
+              cancel();
+              setListening(false);
+              setNotice("Microphone stopped.");
+            } else listen();
+          }}
+        >
+          {listening ? <MicOff /> : <Mic />}
+          {listening ? "Stop microphone" : "Speak"}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={listening || processing || !audio.enabled}
+          onClick={audio.replay}
+        >
+          <Volume2 />
+          Replay last response
+        </Button>
+      </div>
+      {availability === "insecure" && (
+        <p className="text-xs text-muted-foreground">
+          Open the app through localhost or HTTPS to use the microphone. You can still type here.
+        </p>
+      )}
+      {availability === "unsupported" && (
+        <p className="text-xs text-muted-foreground">
+          This browser does not expose speech recognition. Try another browser or type here.
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {notice}
+        </p>
+      )}
+      <form
+        className="space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+      >
+        <label className="block space-y-1 text-sm font-medium">
+          Type a request instead
+          <textarea
+            value={draft}
+            maxLength={300}
+            rows={2}
+            disabled={listening || processing}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Type a fictional request"
+            className="w-full rounded-md border border-input bg-background p-2 text-sm"
+          />
+        </label>
+        <Button type="submit" size="sm" disabled={listening || processing || !draft.trim()}>
+          <Send />
+          Send request
+        </Button>
+      </form>
+      {!bookingActive && (
+        <>
+          <p className="text-xs text-muted-foreground">Try one of these supported demo phrases:</p>
+          <div className="flex flex-wrap gap-2">
+            {examples[language].map((phrase) => (
+              <Button
+                key={phrase}
+                variant="outline"
+                size="sm"
+                className="h-auto whitespace-normal text-left"
+                disabled={listening || processing}
+                onClick={() => setDraft(phrase)}
+              >
+                {phrase}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 border-t pt-2">
+            {allowedLanguages.map((lang) => (
+              <Button
+                key={lang}
+                size="sm"
+                variant="ghost"
+                disabled={listening || processing}
+                onClick={() => {
+                  setLanguage(lang);
+                  update((call) => (call.id === callId ? sampleConversation(call, lang) : call));
+                }}
+              >
+                Sample {lang}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
-    <div className="flex flex-wrap gap-2 border-t pt-2">
-      {allowedLanguages.map(lang => <Button key={lang} size="sm" variant="ghost" disabled={listening} onClick={() => {
-        setLanguage(lang);
-        update(call => call.id === callId ? sampleConversation(call, lang) : call);
-      }}>Sample {lang}</Button>)}
-    </div>
-  </div>;
+  );
 }

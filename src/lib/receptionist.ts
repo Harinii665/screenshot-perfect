@@ -62,6 +62,7 @@ export interface DemoCall {
   restoredSummary?: ReceptionSummary;
   bookingRequested?: boolean;
   bookingId?: string;
+  bookingUncertain?: boolean;
   messages: { speaker: "Caller" | "AI"; text: string; language: Language; intent?: DemoIntent }[];
 }
 export const terminal = (status: CallStatus) => ["callback", "completed", "missed"].includes(status);

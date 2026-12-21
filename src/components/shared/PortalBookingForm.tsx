@@ -25,7 +25,7 @@ export function BookingForm({
   onBusy,
 }: {
   workspace: PortalWorkspace;
-  onSaved: () => void;
+  onSaved: (appointmentId: string) => void;
   fixedPatient?: Patient | undefined;
   onRegister?: (() => void) | undefined;
   onBusy?: (busy: boolean) => void;
@@ -144,7 +144,7 @@ export function BookingForm({
         if (staffAvailability) refreshAvailability();
         return;
       }
-      onSaved();
+      onSaved(result.appointmentId);
     } catch {
       setError("Unable to complete booking. Refresh appointments before retrying.");
     } finally {

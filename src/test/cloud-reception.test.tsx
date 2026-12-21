@@ -1,28 +1,57 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CloudReception } from "@/components/sections/CloudReception";
-import { defaultReceptionSettings, startCall, type DemoCall, type Language } from "@/lib/receptionist";
+import {
+  defaultReceptionSettings,
+  startCall,
+  type DemoCall,
+  type Language,
+} from "@/lib/receptionist";
 
 const mocks = vi.hoisted(() => ({ useReception: vi.fn(), voice: vi.fn() }));
 vi.mock("@/lib/receptionist-store", () => ({ useReception: mocks.useReception }));
 vi.mock("@/lib/voice-client", () => ({ voice: mocks.voice }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
-function mount(language: Language) {
+function mount(
+  language: Language,
+  onBookingTurn?: import("@/lib/portal-conversation").BookingTurnHandler,
+) {
   let call = startCall("test", defaultReceptionSettings, "busy", 0);
-  const audio = { cloudCode: "test", enabled: false, speaking: false, finishedMessage: null,
-    stopSpeech: vi.fn(), unlock: vi.fn(), replay: vi.fn(), setCloudCode: vi.fn() };
+  const audio = {
+    cloudCode: "test",
+    enabled: false,
+    speaking: false,
+    finishedMessage: null,
+    stopSpeech: vi.fn(),
+    unlock: vi.fn(),
+    replay: vi.fn(),
+    setCloudCode: vi.fn(),
+  };
   const update = vi.fn((fn: (current: DemoCall, now: number) => DemoCall) => {
     call = fn(call, 1000);
   });
   mocks.useReception.mockReturnValue({ active: call, audio, update });
-  render(<CloudReception language={language} languages={["English", "Telugu", "Hindi"]} callId="test" />);
+  render(
+    <CloudReception
+      language={language}
+      languages={["English", "Telugu", "Hindi"]}
+      callId="test"
+      bookingActive={!!onBookingTurn}
+      {...(onBookingTurn ? { onBookingTurn } : {})}
+    />,
+  );
   return { current: () => call, update };
 }
 
 function typeRequest(text: string) {
-  fireEvent.change(screen.getByRole("textbox", { name: "Fictional request" }), { target: { value: text } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Fictional request" }), {
+    target: { value: text },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Send request" }));
 }
 
@@ -49,8 +78,26 @@ describe("Cloud receptionist multilingual requests", () => {
     mocks.voice.mockRejectedValueOnce(new Error("502"));
     const question = "ఒకసారి మాట్లాడాలి";
     typeRequest(question);
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("request could not be processed"));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("request could not be processed"),
+    );
     expect(screen.getByRole("textbox", { name: "Fictional request" })).toHaveValue(question);
     expect(update).not.toHaveBeenCalled();
   });
+});
+
+it("routes booking details locally without sending them to the language model", async () => {
+  const handler = vi.fn(async () => true);
+  const { update } = mount("Telugu", handler);
+  typeRequest("+12025550101");
+  await waitFor(() =>
+    expect(handler).toHaveBeenCalledWith(
+      "+12025550101",
+      "Telugu",
+      "unknown",
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(mocks.voice).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
 });

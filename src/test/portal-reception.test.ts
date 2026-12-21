@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { authorizedPortalRole } from "@/lib/portal-access.server";
 import {
   saveTestCall,
+  identifyBookingPatient,
   saveLinkedCallback,
   changeSavedCallback,
 } from "@/lib/portal-reception.server";
@@ -205,4 +206,44 @@ it("closes only an open callback in the authorised organisation", async () => {
   expect(queries[0]!.chain.eq).toHaveBeenCalledWith("organization_id", org);
   expect(queries[0]!.chain.eq).toHaveBeenCalledWith("id", cbId);
   expect(queries[0]!.chain.in).toHaveBeenCalledWith("status", ["pending", "assigned"]);
+});
+
+it("matches exactly one patient in the authorised organisation and fails closed on incomplete results", async () => {
+  const input = { organizationId: org, phone: "+12025550101", birthDate: "2000-08-12" };
+  const eq = vi.fn();
+  const select = vi.fn();
+  const rpc = vi.fn(() => ({ eq }));
+  eq.mockReturnValue({ select });
+  const db = { rpc } as unknown as SupabaseClient<Database>;
+  select.mockResolvedValueOnce({
+    data: [{ id: patientId, phone: "+1 202 555 0101" }],
+    error: null,
+    count: 1,
+  });
+  expect(await identifyBookingPatient(db, user, input)).toEqual({ ok: true, patientId });
+  expect(rpc).toHaveBeenCalledWith(
+    "list_patient_directory",
+    { p_organization_id: org },
+    { count: "exact" },
+  );
+  expect(eq).toHaveBeenCalledWith("dob", "2000-08-12");
+  select.mockResolvedValueOnce({
+    data: [
+      { id: patientId, phone: input.phone },
+      { id: callId, phone: input.phone },
+    ],
+    error: null,
+    count: 2,
+  });
+  expect((await identifyBookingPatient(db, user, input)).ok).toBe(false);
+  select.mockResolvedValueOnce({
+    data: [{ id: patientId, phone: input.phone }],
+    error: null,
+    count: 2,
+  });
+  expect((await identifyBookingPatient(db, user, input)).ok).toBe(false);
+  rpc.mockClear();
+  vi.mocked(authorizedPortalRole).mockResolvedValue("doctor");
+  expect((await identifyBookingPatient(db, user, input)).ok).toBe(false);
+  expect(rpc).not.toHaveBeenCalled();
 });

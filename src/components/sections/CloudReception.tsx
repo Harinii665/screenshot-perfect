@@ -7,6 +7,7 @@ import {
   submitReceptionInput,
   type Language,
 } from "@/lib/receptionist";
+import type { BookingTurnHandler } from "@/lib/portal-conversation";
 import { voice } from "@/lib/voice-client";
 import {
   advanceSpeechTurn,
@@ -19,10 +20,14 @@ export function CloudReception({
   language,
   languages,
   callId,
+  bookingActive,
+  onBookingTurn,
 }: {
   language: Language;
   languages: Language[];
   callId: string;
+  bookingActive?: boolean;
+  onBookingTurn?: BookingTurnHandler;
 }) {
   const { audio, update, active } = useReception();
   const [lang, setLang] = useState(language);
@@ -76,7 +81,8 @@ export function CloudReception({
   }
   async function send(input: string | Blob) {
     const signal = begin();
-    let stage: "recognition" | "understanding" = typeof input === "string" ? "understanding" : "recognition";
+    let stage: "recognition" | "understanding" =
+      typeof input === "string" ? "understanding" : "recognition";
     setNotice(stage === "recognition" ? `Recognizing ${lang} speech…` : "Understanding request…");
     try {
       const request =
@@ -89,6 +95,13 @@ export function CloudReception({
       setNotice("Understanding request…");
       const detected = inputLanguage(request, lang);
       const exact = classifyReceptionInput(request, detected);
+      if (onBookingTurn && (bookingActive || exact === "booking")) {
+        if (await onBookingTurn(request, detected, exact, signal)) {
+          setText("");
+          setNotice("");
+          return;
+        }
+      }
       // An exact administrative phrase already has a safe deterministic answer.
       // Only ask the model about other phrasings, in an enabled language.
       const intent = !languages.includes(detected)
@@ -105,6 +118,15 @@ export function CloudReception({
             ).intent;
       if (signal.aborted) return;
       if (!intent) throw new Error();
+      if (
+        intent === "booking" &&
+        onBookingTurn &&
+        (await onBookingTurn(request, detected, intent, signal))
+      ) {
+        setText("");
+        setNotice("");
+        return;
+      }
       update((call, now) =>
         call.id === callId ? submitReceptionInput(call, request, lang, now, intent) : call,
       );
@@ -113,9 +135,11 @@ export function CloudReception({
     } catch {
       if (!signal.aborted) {
         setHandsFree(false);
-        setNotice(stage === "recognition"
-          ? `Couldn’t recognize ${lang} speech. Click Start listening and try again, or type the same question.`
-          : "The request could not be processed. Your text is still in the text box; try sending it again.");
+        setNotice(
+          stage === "recognition"
+            ? `Couldn’t recognize ${lang} speech. Click Start listening and try again, or type the same question.`
+            : "The request could not be processed. Your text is still in the text box; try sending it again.",
+        );
       }
     } finally {
       if (!signal.aborted) setBusy(false);

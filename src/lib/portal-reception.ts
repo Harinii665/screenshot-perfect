@@ -16,6 +16,10 @@ export const canManageCalls = (role: AppRole) =>
 
 export const browserTestPrefix = "Browser test call ";
 export const isBrowserTest = (notes: string | null) => !!notes?.startsWith(browserTestPrefix);
+export const bookedDuringCall = (notes: string | null) =>
+  !!notes?.includes(" · Appointment booked during call");
+export const uncertainCallBooking = (notes: string | null) =>
+  !!notes?.includes(" · Appointment booking unconfirmed");
 export const browserTestSummary = (notes: string | null) =>
   isBrowserTest(notes) ? notes!.replace(/^Browser test call [\da-f-]+ · /, "") : notes;
 
@@ -77,6 +81,8 @@ export const testCallSchema = z
     transferRequested: z.boolean(),
     resolved: z.boolean(),
     topics: z.array(topics).max(5),
+    bookedDuringCall: z.boolean().optional(),
+    bookingUncertain: z.boolean().optional(),
   })
   .strict()
   .refine((data) => {
@@ -110,6 +116,8 @@ export function testCallMetadata(
     transferRequested: call.transferRequested,
     resolved,
     topics: summarizeReception(call).topics,
+    bookedDuringCall: !!call.bookingId,
+    bookingUncertain: !!call.bookingUncertain,
   });
   return result.success ? result.data : null;
 }
@@ -154,7 +162,12 @@ export function testCallRow(call: TestCall) {
       browserTestPrefix +
       call.testId +
       " · Topics: " +
-      ([...new Set(call.topics)].sort().join(", ") || "none"),
+      ([...new Set(call.topics)].sort().join(", ") || "none") +
+      (call.bookedDuringCall
+        ? " · Appointment booked during call"
+        : call.bookingUncertain
+          ? " · Appointment booking unconfirmed"
+          : ""),
   };
 }
 

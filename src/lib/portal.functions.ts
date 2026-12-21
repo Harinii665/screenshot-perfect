@@ -1,3 +1,4 @@
+import { bookingIdentitySchema } from "./portal-conversation";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -22,7 +23,12 @@ import {
 } from "./portal-visit.server";
 
 import { testCallSchema, linkedCallbackSchema, callbackChangeSchema } from "./portal-reception";
-import { saveTestCall, saveLinkedCallback, changeSavedCallback } from "./portal-reception.server";
+import {
+  saveTestCall,
+  saveLinkedCallback,
+  changeSavedCallback,
+  identifyBookingPatient,
+} from "./portal-reception.server";
 
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
@@ -197,4 +203,11 @@ export const updatePortalCallback = createServerFn({ method: "POST" })
   .inputValidator((d) => callbackChangeSchema.parse(d))
   .handler(async ({ data, context }) =>
     changeSavedCallback(context.supabase, context.userId, data),
+  );
+
+export const matchPortalBookingPatient = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => bookingIdentitySchema.parse(d))
+  .handler(async ({ data, context }) =>
+    identifyBookingPatient(context.supabase, context.userId, data),
   );
