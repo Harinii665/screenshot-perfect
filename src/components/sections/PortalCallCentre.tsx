@@ -43,11 +43,13 @@ import {
   matchPortalBookingPatient,
   getPortalAvailability,
   bookPortalAppointment,
+  registerPortalPatient,
 } from "@/lib/portal.functions";
 import type { PortalWorkspace } from "@/lib/portal-types";
 import {
   advanceBooking,
   bookingPrompt,
+  bookingIdentityStep,
   type BookingState,
   type BookingTurnHandler,
 } from "@/lib/portal-conversation";
@@ -192,7 +194,7 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
                   )}
                   {uncertainCallBooking(c.handoverNotes) && (
                     <p className="text-sm font-medium">
-                      Booking unconfirmed. Check Appointments before retrying.
+                      Booking unconfirmed. Check Registration and Appointments before retrying.
                     </p>
                   )}
                   {browserTest &&
@@ -315,18 +317,35 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
     setBookingBusy(true);
     try {
       const result = await advanceBooking(current, text, language, w, {
+        register: (data) => registerPortalPatient({ data }),
         identify: (data) => matchPortalBookingPatient({ data }),
         availability: (data) => getPortalAvailability({ data }),
         book: (data) => bookPortalAppointment({ data }),
       });
       // A successful database write must still be reflected if only the input widget was unmounted.
-      if (signal?.aborted && !result.bookedId && result.state.step !== "uncertain") return true;
+      if (
+        signal?.aborted &&
+        !result.bookedId &&
+        !result.registeredPatient &&
+        !["uncertain", "registrationUncertain"].includes(result.state.step)
+      )
+        return true;
+      if (result.registeredPatient) {
+        const patient = {
+          ...result.registeredPatient,
+          registration: "pending",
+          email: null,
+          hasAccount: false,
+        };
+        setExtraPatients((previous) => [...previous.filter((p) => p.id !== patient.id), patient]);
+        toast.success("Patient registered; review pending");
+      }
       changeBooking(result.state);
       addTurn(
         result.message,
-        current.step === "phone" || current.step === "birth",
+        bookingIdentityStep(current),
         result.bookedId,
-        result.state.step === "uncertain",
+        ["uncertain", "registrationUncertain"].includes(result.state.step),
       );
       if (result.bookedId) toast.success("Appointment booked during call");
       return true;
@@ -363,7 +382,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             : latest.bookingId
               ? "Appointment already booked during this call."
               : latest.bookingUncertain
-                ? "Check appointments before retrying."
+                ? "Check Registration and Appointments before retrying."
                 : latest.bookingRequested
                   ? "Open appointment booking from Call history."
                   : "Saved to this organisation.",
@@ -501,7 +520,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
                 )}
                 {latest.bookingUncertain && (
                   <p role="alert" className="text-sm">
-                    Check Appointments before trying to book again.
+                    Check Registration and Appointments before trying to book again.
                   </p>
                 )}
                 {latest.bookingRequested && !latest.bookingId && !latest.bookingUncertain && (
@@ -561,6 +580,29 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             onBookingTurn={onBookingTurn}
           />
         )}
+        {active && bookingState?.step === "newConfirm" && (
+          <div className="rounded-md border p-3 space-y-1 text-sm" role="status">
+            <p className="font-medium">Review fictional registration</p>
+            <dl className="space-y-1">
+              <div>
+                <dt className="inline font-medium">Name: </dt>
+                <dd className="inline">{bookingState.name}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium">Phone: </dt>
+                <dd className="inline">{bookingState.phone}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium">Date of birth: </dt>
+                <dd className="inline">{bookingState.birthDate}</dd>
+              </div>
+            </dl>
+            <p>
+              No patient record has been created. Say or type confirm to register, or no to correct
+              the details.
+            </p>
+          </div>
+        )}
         {active?.bookingRequested && (
           <div className="rounded-md border p-3 space-y-2 text-sm">
             {active.bookingId ? (
@@ -568,7 +610,9 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
                 Appointment booked during call. No further booking is required.
               </p>
             ) : active.bookingUncertain ? (
-              <p role="alert">Booking unconfirmed. Check Appointments before retrying.</p>
+              <p role="alert">
+                Booking unconfirmed. Check Registration and Appointments before retrying.
+              </p>
             ) : (
               <>
                 <p>

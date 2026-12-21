@@ -1,3 +1,4 @@
+import { parseSpokenPhone } from "@/lib/portal-spoken-input";
 import { describe, expect, it, vi } from "vitest";
 import {
   advanceBooking,
@@ -17,7 +18,7 @@ const doctor = {
   durationMinutes: 30,
 };
 const w = {
-  organization: { id: "org", name: "Test", isFictional: true },
+  organization: { id: "10000000-0000-4000-8000-000000000001", name: "Test", isFictional: true },
   role: "operations_staff",
   clinic: { timezone: "Asia/Kolkata" },
   practitioners: [doctor],
@@ -33,6 +34,11 @@ const confirmation: BookingState = {
 };
 function services(): BookingServices {
   return {
+    register: vi.fn(async () => ({
+      ok: true as const,
+      patientId: "patient2",
+      recordNumber: "PT-TEST",
+    })),
     identify: vi.fn(async () => ({ ok: true as const, patientId: "patient1" })),
     availability: vi.fn(async () => ({
       ok: true as const,
@@ -85,7 +91,7 @@ describe("guided booking", () => {
       api,
       now,
     );
-    expect(result.state.step).toBe("staff");
+    expect(result.state).toEqual({ step: "phone", attempts: 1 });
     expect(api.book).not.toHaveBeenCalled();
   });
   it("declining confirmation does not book", async () => {
@@ -111,4 +117,87 @@ describe("guided booking", () => {
     ).toBe("date");
     expect(api.book).not.toHaveBeenCalled();
   });
+});
+
+it("accepts spoken digit words and only known numeric phone formats", () => {
+  expect(parseSpokenPhone("plus one two zero two five five five zero one zero one")).toBe(
+    "+12025550101",
+  );
+  expect(parseSpokenPhone("12025550101")).toBe("+12025550101");
+  expect(parseSpokenPhone("प्लस एक दो शून्य दो पांच पांच पांच शून्य एक शून्य एक")).toBe(
+    "+12025550101",
+  );
+  expect(
+    parseSpokenPhone("ప్లస్ ఒకటి రెండు సున్నా రెండు ఐదు ఐదు ఐదు సున్నా ఒకటి సున్నా ఒకటి"),
+  ).toBe("+12025550101");
+  expect(
+    parseSpokenPhone("my phone number is plus one two zero two triple five zero one zero one"),
+  ).toBe("+12025550101");
+  expect(parseSpokenPhone("five or six random digits")).toBe("");
+  expect(parseSpokenPhone("1234567890123")).toBe("");
+});
+it("accepts common spoken calendar dates without guessing ambiguous formats", () => {
+  expect(parseBookingDate("12 August 2000")).toBe("2000-08-12");
+  expect(parseBookingDate("twelfth of august two thousand")).toBe("2000-08-12");
+  expect(parseBookingDate("12 अगस्त 2000")).toBe("2000-08-12");
+  expect(parseBookingDate("12 ఆగస్టు 2000")).toBe("2000-08-12");
+  expect(parseBookingDate("बारह अगस्त दो हजार")).toBe("2000-08-12");
+  expect(parseBookingDate("పన్నెండు ఆగస్టు రెండు వేల")).toBe("2000-08-12");
+  expect(parseBookingDate("February 31 2000")).toBe("");
+});
+it("accepts repeated affirmative words but not contradictory confirmation", async () => {
+  const api = services();
+  expect((await advanceBooking(confirmation, "yes no", "English", w, api, now)).state).toEqual(
+    confirmation,
+  );
+  expect(api.book).not.toHaveBeenCalled();
+  expect((await advanceBooking(confirmation, "Yes. Yes.", "English", w, api, now)).bookedId).toBe(
+    "appt1",
+  );
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+it("allows an identity retry, then hands off after three failed matches", async () => {
+  const api = services();
+  vi.mocked(api.identify).mockResolvedValue({ ok: false, error: "No unique patient match" });
+  let state: BookingState = { step: "phone" };
+  for (let i = 1; i <= 3; i++) {
+    state = (await advanceBooking(state, "12025550101", "English", w, api, now)).state;
+    state = (await advanceBooking(state, "12-09-2000", "English", w, api, now)).state;
+    expect(state.step).toBe(i === 3 ? "staff" : "phone");
+  }
+  expect(api.book).not.toHaveBeenCalled();
+});
+it("registers a fictional new patient only after review and continues to doctor selection", async () => {
+  const api = services();
+  let state: BookingState = { step: "phone" };
+  for (const input of ["I am a new patient", "Priya Test", "+12025550101", "12 August 2000"]) {
+    state = (await advanceBooking(state, input, "English", w, api, now)).state;
+  }
+  expect(state.step).toBe("newConfirm");
+  expect(api.register).not.toHaveBeenCalled();
+  expect(api.book).not.toHaveBeenCalled();
+  expect((await advanceBooking(state, "no", "English", w, api, now)).state.step).toBe("newName");
+  const result = await advanceBooking(state, "confirm", "English", w, api, now);
+  expect(result.state).toMatchObject({ step: "doctor", patientId: "patient2" });
+  expect(result.registeredPatient).toMatchObject({
+    id: "patient2",
+    name: "Priya Test",
+    recordNumber: "PT-TEST",
+  });
+  expect(api.register).toHaveBeenCalledTimes(1);
+  expect(api.book).not.toHaveBeenCalled();
+});
+it("does not repeat an unconfirmed registration write", async () => {
+  const api = services();
+  vi.mocked(api.register).mockRejectedValue(new Error("lost response"));
+  const state: BookingState = {
+    step: "newConfirm",
+    name: "Priya Test",
+    phone: "+12025550101",
+    birthDate: "2000-08-12",
+  };
+  const result = await advanceBooking(state, "yes", "English", w, api, now);
+  expect(result.state.step).toBe("registrationUncertain");
+  await advanceBooking(result.state, "yes", "English", w, api, now);
+  expect(api.register).toHaveBeenCalledTimes(1);
 });

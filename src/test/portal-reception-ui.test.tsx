@@ -9,6 +9,7 @@ import {
   matchPortalBookingPatient,
   getPortalAvailability,
   bookPortalAppointment,
+  registerPortalPatient,
 } from "@/lib/portal.functions";
 import { HISTORY_KEY } from "@/lib/receptionist";
 import type { PortalWorkspace } from "@/lib/portal-types";
@@ -20,6 +21,7 @@ vi.mock("@/lib/portal.functions", () => ({
   matchPortalBookingPatient: vi.fn(),
   getPortalAvailability: vi.fn(),
   bookPortalAppointment: vi.fn(),
+  registerPortalPatient: vi.fn(),
 }));
 vi.mock("@/components/sections/CloudReception", () => ({ CloudReception: () => null }));
 vi.mock("@/components/shared/PortalPatientDialog", () => ({
@@ -253,4 +255,57 @@ it("books during a private call only after explicit confirmation and keeps the c
     data: expect.objectContaining({ bookedDuringCall: true, topics: ["booking"] }),
   });
   expect(JSON.stringify(vi.mocked(logPortalTestCall).mock.calls)).not.toContain("+12025550101");
+});
+
+it("reviews new fictional registration privately before saving and continues the same call", async () => {
+  const doctor = {
+    id: "60000000-0000-4000-8000-000000000006",
+    name: "Dr. Elena Marsh",
+    specialty: "General Medicine",
+    hasAccount: true,
+    isActive: true,
+    isBookable: true,
+    durationMinutes: 30,
+  };
+  const newId = "80000000-0000-4000-8000-000000000008";
+  vi.mocked(registerPortalPatient).mockResolvedValue({
+    ok: true,
+    patientId: newId,
+    recordNumber: "PT-TEST",
+  });
+  const refresh = vi.fn();
+  render(
+    <PortalCallCentre workspace={{ ...workspace, practitioners: [doctor] }} refresh={refresh} />,
+  );
+  fireEvent.change(screen.getByLabelText("Scenario"), { target: { value: "busy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start simulated call" }));
+  async function send(value: string, reply: RegExp) {
+    fireEvent.change(screen.getByLabelText("Type a request instead"), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(screen.getAllByText(reply).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByLabelText("Type a request instead")).not.toBeDisabled());
+  }
+  await send("I want to book an appointment", /Please say or type the registered phone number/);
+  await send("I am a new patient", /say or type the full name/i);
+  await send("New Fictional Patient", /new patient's phone number/);
+  await send(
+    "plus one two zero two five five five zero one zero one",
+    /Now give the date of birth/,
+  );
+  await send("12 August 2000", /Review fictional registration/);
+  expect(screen.getByText("New Fictional Patient", { exact: true })).toBeInTheDocument();
+  expect(registerPortalPatient).not.toHaveBeenCalled();
+  await send("confirm", /Patient registered. Registration review is still pending/);
+  expect(registerPortalPatient).toHaveBeenCalledWith({
+    data: {
+      organizationId: org,
+      name: "New Fictional Patient",
+      phone: "+12025550101",
+      birthDate: "2000-08-12",
+    },
+  });
+  expect(screen.queryByText("New Fictional Patient", { exact: true })).not.toBeInTheDocument();
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "End call" })).toBeEnabled();
 });
