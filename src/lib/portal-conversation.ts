@@ -115,6 +115,11 @@ const messages = {
     "ఇప్పుడు పుట్టిన తేదీని రోజు-నెల-సంవత్సరం రూపంలో చెప్పండి లేదా టైప్ చేయండి. ఉదాహరణ 12-08-2000.",
     "अब जन्म की तारीख दिन-महीना-साल के रूप में बताएं या लिखें। उदाहरण 12-08-2000।",
   ],
+  birthRetry: [
+    "I didn't recognise a complete date. Say the day, month name and four-digit year together, for example twelve August two thousand, or type 12-08-2000.",
+    "పూర్తి తేదీ గుర్తించలేకపోయాను. రోజు, నెల పేరు, సంవత్సరాన్ని ఒకేసారి చెప్పండి లేదా DD-MM-YYYY రూపంలో టైప్ చేయండి.",
+    "पूरी तारीख समझ नहीं आई। दिन, महीने का नाम और चार अंकों का साल एक साथ बोलें, या DD-MM-YYYY में लिखें।",
+  ],
   staff: [
     "I couldn't safely match or continue this booking. Please use Book with staff. No appointment has been confirmed.",
     "బుకింగ్‌ను సురక్షితంగా కొనసాగించలేకపోయాను. సిబ్బంది సహాయంతో బుక్ చేయండి. అపాయింట్‌మెంట్ నిర్ధారించబడలేదు.",
@@ -317,7 +322,7 @@ export async function advanceBooking(
     case "newBirth": {
       const birthDate = parseBookingDate(text);
       if (!birthDate || birthDate > today || birthDate < "1900-01-01")
-        return reply(state, msg("birth", lang));
+        return reply(state, msg("birthRetry", lang));
       return reply(
         { step: "newConfirm", name: state.name, phone: state.phone, birthDate },
         msg("newConfirm", lang),
@@ -357,7 +362,7 @@ export async function advanceBooking(
     case "birth": {
       const birthDate = parseBookingDate(text);
       if (!birthDate || birthDate > today || birthDate < "1900-01-01")
-        return reply(state, msg("birth", lang));
+        return reply(state, msg("birthRetry", lang));
       try {
         const result = await services.identify({
           organizationId: w.organization.id,

@@ -211,7 +211,14 @@ const teluguDays = [
   "ముప్పై",
   "ముప్పై ఒకటి",
 ];
+function spokenDigits(value: string) {
+  const tokens = value.split(" ");
+  const result = tokens.map((token) => (/^\d+$/u.test(token) ? token : wordIndex.get(token)));
+  return result.every(Boolean) ? result.join("") : "";
+}
 function dayNumber(value: string) {
+  const number = spokenDigits(value);
+  if (/^\d{1,2}$/u.test(number)) return Number(number);
   if (/^\d{1,2}(?:st|nd|rd|th)?$/u.test(value)) return Number.parseInt(value);
   const index = dayWords.indexOf(value);
   if (index >= 0) return index + 1;
@@ -222,7 +229,34 @@ function dayNumber(value: string) {
   return 0;
 }
 function yearNumber(value: string) {
-  if (/^\d{4}$/u.test(value)) return Number(value);
+  const number = spokenDigits(value);
+  if (/^\d{4}$/u.test(number)) return Number(number);
+  if (value === "twenty hundred") return 2000;
+  const shortYear = /^(nineteen|twenty) (.+)$/u.exec(value);
+  if (shortYear) {
+    const tens = [
+      "",
+      "",
+      "twenty",
+      "thirty",
+      "forty",
+      "fifty",
+      "sixty",
+      "seventy",
+      "eighty",
+      "ninety",
+    ];
+    const words = shortYear[2]!.split(" ");
+    const ten = tens.indexOf(words[0]!);
+    const unit = words.length === 2 ? dayNumber(words[1]!) : 0;
+    const suffix = dayNumber(shortYear[2]!);
+    const n =
+      ten >= 2 && words.length <= 2 && (words.length === 1 || (unit >= 1 && unit <= 9))
+        ? ten * 10 + unit
+        : suffix;
+    if (n >= 1 && n <= 99) return (shortYear[1] === "nineteen" ? 1900 : 2000) + n;
+    if (shortYear[2] === "zero" || shortYear[2] === "oh") return 0;
+  }
   const match =
     /^(two thousand|nineteen hundred|दो हजार|दो हज़ार|రెండు వేల|రెండు వేలు)(?: and)?(?: (.+))?$/u.exec(
       value,
@@ -246,21 +280,54 @@ export function parseBookingDate(text: string) {
     .toLowerCase()
     .trim()
     .replace(/[.!?।]+$/u, "")
+    .replace(
+      /^(?:my (?:date of birth|dob|birth date) is|(?:date of birth|dob|birth date) is|i was born on|मेरा जन्म|నా పుట్టిన తేదీ)\s*[:,]?\s*/u,
+      "",
+    )
     .trim();
   const numeric = clean.replace(/\s*[-/.]\s*|\s+/gu, "-");
   if (z.iso.date().safeParse(numeric).success) return numeric;
   const dmy = /^(\d{1,2})-(\d{1,2})-(\d{4})$/u.exec(numeric);
   if (dmy) return iso(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]));
-  const words = clean.replace(/[-,]/gu, " ").replace(/\s+/gu, " ").trim().split(" ");
+  const compact = /^(\d{2})(\d{2})(\d{4})$/u.exec(clean);
+  if (compact) return iso(Number(compact[3]), Number(compact[2]), Number(compact[1]));
+  const words = clean
+    .replace(/[-,/.]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .split(" ");
+  if (words.length > 20) return "";
   const index = words.findIndex((token) => months.some((m) => m.includes(token)));
-  if (index < 0) return "";
+  if (index < 0) {
+    // A spoken numeric D-M-Y may arrive as mixed digit groups and words.
+    // Only accept a unique valid interpretation; never guess a date.
+    const candidates = new Set<string>();
+    for (let a = 1; a < words.length - 1; a++) {
+      for (let b = a + 1; b < words.length; b++) {
+        const day = dayNumber(words.slice(0, a).join(" "));
+        const month = dayNumber(words.slice(a, b).join(" "));
+        const year = yearNumber(words.slice(b).join(" "));
+        const date = iso(year, month, day);
+        if (date) candidates.add(date);
+      }
+    }
+    return candidates.size === 1 ? [...candidates][0]! : "";
+  }
   const month = months.findIndex((m) => m.includes(words[index]!)) + 1;
   const before = words.slice(0, index).join(" ").replace(/^the /u, "").replace(/ of$/u, "");
   const after = words.slice(index + 1).join(" ");
   if (!before) {
-    // Month-first spoken dates, with numeric day and year.
-    const mdy = /^(\d{1,2}(?:st|nd|rd|th)?) (.+)$/u.exec(after);
-    return mdy ? iso(yearNumber(mdy[2]!), month, dayNumber(mdy[1]!)) : "";
+    const tokens = after.split(" ");
+    const candidates = new Set<string>();
+    for (let i = 1; i < tokens.length; i++) {
+      const date = iso(
+        yearNumber(tokens.slice(i).join(" ")),
+        month,
+        dayNumber(tokens.slice(0, i).join(" ")),
+      );
+      if (date) candidates.add(date);
+    }
+    return candidates.size === 1 ? [...candidates][0]! : "";
   }
   const day = dayNumber(before),
     year = yearNumber(after);

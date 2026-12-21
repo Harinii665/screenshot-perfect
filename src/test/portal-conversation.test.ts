@@ -201,3 +201,42 @@ it("does not repeat an unconfirmed registration write", async () => {
   await advanceBooking(result.state, "yes", "English", w, api, now);
   expect(api.register).toHaveBeenCalledTimes(1);
 });
+
+it("accepts speech transcription variants of a DOB without guessing incomplete dates", () => {
+  for (const text of [
+    "Twelve zero eight two thousand",
+    "12 08 two thousand",
+    "My date of birth is 12th August 2000.",
+    "August twelfth, two thousand",
+    "12 08 2 0 0 0",
+    "12082000",
+    "12, 08, 2000",
+    "one two zero eight two zero zero zero",
+    "12 August twenty hundred",
+  ])
+    expect(parseBookingDate(text), text).toBe("2000-08-12");
+  expect(parseBookingDate("12 August nineteen ninety nine")).toBe("1999-08-12");
+  expect(parseBookingDate("12 08")).toBe("");
+  expect(parseBookingDate("12 August")).toBe("");
+  expect(parseBookingDate("31 February 2000")).toBe("");
+  expect(parseBookingDate("12 August 2000 or 2001")).toBe("");
+});
+
+it("retries incomplete spoken DOB and identifies only on a valid parsed date", async () => {
+  const api = services();
+  const state: BookingState = { step: "birth", phone: "+12025550101" };
+  const incomplete = await advanceBooking(state, "twelve August", "English", w, api, now);
+  expect(incomplete.state).toEqual(state);
+  expect(incomplete.message).toContain("didn't recognise a complete date");
+  expect(api.identify).not.toHaveBeenCalled();
+  const valid = await advanceBooking(
+    state,
+    "twelve zero eight two thousand",
+    "English",
+    w,
+    api,
+    now,
+  );
+  expect(valid.state.step).toBe("doctor");
+  expect(api.identify).toHaveBeenCalledWith(expect.objectContaining({ birthDate: "2000-08-12" }));
+});
