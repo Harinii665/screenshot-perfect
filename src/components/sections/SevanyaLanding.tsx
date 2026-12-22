@@ -585,8 +585,12 @@ const information = {
     intro: "An AI-enabled connected healthcare workflow MVP, developed by Harini Gowd.",
     sections: [
       {
-        title: "Product vision",
-        body: "Connect the patient journey from an initial enquiry and appointment to registration, check-in, consultation and follow-up. Sevanya aims to complement existing healthcare systems rather than replace them.",
+        title: "Our Vision",
+        body: "To create a connected, accessible and intelligent healthcare ecosystem where patients, healthcare professionals and administrative teams can coordinate care seamlessly, from the first interaction to ongoing follow-up.",
+      },
+      {
+        title: "Our Mission",
+        body: "To simplify healthcare experiences, reduce administrative burden and improve continuity of care through responsible AI, multilingual communication and connected digital workflows, while complementing existing healthcare systems and preserving human oversight.",
       },
       {
         title: "The current prototype",

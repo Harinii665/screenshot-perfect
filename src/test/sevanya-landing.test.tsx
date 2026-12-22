@@ -116,6 +116,20 @@ describe("Sevanya public website", () => {
     ).toHaveAttribute("href", "/#faq");
   });
 
+  it("presents the approved vision and mission on the About page", () => {
+    render(<SevanyaLanding info="about" />);
+    expect(screen.getByRole("heading", { level: 2, name: "Our Vision" })).toBeVisible();
+    expect(
+      screen.getByText(
+        /coordinate care seamlessly, from the first interaction to ongoing follow-up/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Our Mission" })).toBeVisible();
+    expect(
+      screen.getByText(/complementing existing healthcare systems and preserving human oversight/),
+    ).toBeVisible();
+  });
+
   it("only accepts the four allowlisted information pages", () => {
     for (const info of publicInfoPages) expect(parsePublicInfo(info)).toBe(info);
     for (const invalid of ["unknown", "../portal", ["about"], null, undefined, 42])
