@@ -42,6 +42,17 @@ import {
   loadPublishedVisitSummaries,
 } from "./portal-documentation.server";
 
+import {
+  clinicalAssistantInput,
+  preVisitAssistantInput,
+  receptionAssistantInput,
+} from "./portal-ai";
+import {
+  organizePortalClinicalNote,
+  selectPortalPreVisitHighlights,
+  classifyPortalReception,
+} from "./portal-ai.server";
+
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
@@ -250,4 +261,27 @@ export const getPortalPublishedVisitSummaries = createServerFn({ method: "POST" 
   .inputValidator((d) => z.object({ organizationId: z.uuid() }).strict().parse(d))
   .handler(async ({ data, context }) =>
     loadPublishedVisitSummaries(context.supabase, context.userId, data.organizationId),
+  );
+
+// Optional AI assistance: the caller is independently authorized on the server.
+// No model output can invoke a write, publish, appointment or registration RPC.
+export const organizePortalClinicalDraft = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => clinicalAssistantInput.parse(d))
+  .handler(async ({ data, context }) =>
+    organizePortalClinicalNote(context.supabase, context.userId, data),
+  );
+
+export const getPortalPreVisitHighlights = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => preVisitAssistantInput.parse(d))
+  .handler(async ({ data, context }) =>
+    selectPortalPreVisitHighlights(context.supabase, context.userId, data),
+  );
+
+export const understandPortalReception = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => receptionAssistantInput.parse(d))
+  .handler(async ({ data, context }) =>
+    classifyPortalReception(context.supabase, context.userId, data),
   );

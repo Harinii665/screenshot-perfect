@@ -44,6 +44,7 @@ import {
   getPortalAvailability,
   bookPortalAppointment,
   registerPortalPatient,
+  understandPortalReception,
 } from "@/lib/portal.functions";
 import type { PortalWorkspace } from "@/lib/portal-types";
 import {
@@ -566,6 +567,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
               !!bookingState && !["done", "staff", "uncertain"].includes(bookingState.step)
             }
             onBookingTurn={onBookingTurn}
+            allowAIUnderstanding={!bookingState && !active.bookingRequested}
           />
         )}
         {active?.status === "ai" && !audio.cloudCode && !staffBooking && (
@@ -578,6 +580,19 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
               !!bookingState && !["done", "staff", "uncertain"].includes(bookingState.step)
             }
             onBookingTurn={onBookingTurn}
+            assistant={
+              !bookingState && !active.bookingRequested
+                ? (text, language) =>
+                    understandPortalReception({
+                      data: {
+                        organizationId: w.organization.id,
+                        text,
+                        language,
+                        fictionalOnly: true,
+                      },
+                    })
+                : undefined
+            }
           />
         )}
         {active && bookingState?.step === "newConfirm" && (

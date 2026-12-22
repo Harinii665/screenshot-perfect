@@ -10,6 +10,7 @@ import {
   getPortalAvailability,
   bookPortalAppointment,
   registerPortalPatient,
+  understandPortalReception,
 } from "@/lib/portal.functions";
 import { HISTORY_KEY } from "@/lib/receptionist";
 import type { PortalWorkspace } from "@/lib/portal-types";
@@ -22,6 +23,7 @@ vi.mock("@/lib/portal.functions", () => ({
   getPortalAvailability: vi.fn(),
   bookPortalAppointment: vi.fn(),
   registerPortalPatient: vi.fn(),
+  understandPortalReception: vi.fn(),
 }));
 vi.mock("@/components/sections/CloudReception", () => ({ CloudReception: () => null }));
 vi.mock("@/components/shared/PortalPatientDialog", () => ({
@@ -321,4 +323,69 @@ it("reviews new fictional registration privately before saving and continues the
   expect(bookPortalAppointment).not.toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "End call" })).toBeEnabled();
+});
+
+it("uses optional AI understanding for an unfamiliar administrative phrase but not identity turns", async () => {
+  vi.mocked(understandPortalReception).mockResolvedValue({ ok: true, intent: "hours" });
+  render(<PortalCallCentre workspace={workspace} refresh={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Scenario"), { target: { value: "busy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start simulated call" }));
+  fireEvent.click(screen.getByLabelText(/AI understanding of fictional administrative requests/));
+  fireEvent.change(screen.getByLabelText("Type a request instead"), {
+    target: { value: "When can I drop by your reception?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+  await waitFor(() =>
+    expect(understandPortalReception).toHaveBeenCalledWith({
+      data: {
+        organizationId: org,
+        language: "English",
+        text: "When can I drop by your reception?",
+        fictionalOnly: true,
+      },
+    }),
+  );
+  await screen.findByText(/demo reception is open/);
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Type a request instead"), {
+    target: { value: "12-09-2000" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+  expect(understandPortalReception).toHaveBeenCalledTimes(1);
+});
+
+it("routes an AI-inferred booking into the existing confirmation workflow without sending patient identity to AI", async () => {
+  vi.mocked(understandPortalReception).mockResolvedValue({ ok: true, intent: "booking" });
+  const doctor = {
+    id: "60000000-0000-4000-8000-000000000006",
+    name: "Dr. Elena Marsh",
+    specialty: "General Medicine",
+    hasAccount: true,
+    isActive: true,
+    isBookable: true,
+    durationMinutes: 30,
+  };
+  render(
+    <PortalCallCentre workspace={{ ...workspace, practitioners: [doctor] }} refresh={vi.fn()} />,
+  );
+  fireEvent.change(screen.getByLabelText("Scenario"), { target: { value: "busy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start simulated call" }));
+  fireEvent.click(screen.getByLabelText(/AI understanding of fictional administrative requests/));
+  async function send(value: string, reply: RegExp) {
+    fireEvent.change(screen.getByLabelText("Type a request instead"), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await screen.findByText(reply);
+    await waitFor(() => expect(screen.getByLabelText("Type a request instead")).not.toBeDisabled());
+  }
+  await send(
+    "Could you fit me in for a fresh visit?",
+    /Please say or type the patient.s registered full name/,
+  );
+  await send("Arjun Test", /Please say or type the registered phone number/);
+  await send("+12025550101", /Now give the date of birth/);
+  expect(understandPortalReception).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(vi.mocked(understandPortalReception).mock.calls)).not.toContain(
+    "Arjun Test",
+  );
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
 });

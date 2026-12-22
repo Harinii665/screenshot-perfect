@@ -32,7 +32,10 @@ import {
   getPortalClinicalNote,
   savePortalClinicalNote,
   publishPortalClinicalNote,
+  organizePortalClinicalDraft,
+  getPortalPreVisitHighlights,
 } from "@/lib/portal.functions";
+import type { ClinicalAssistantService } from "@/lib/portal-ai";
 import type { ClinicalDocumentationService } from "@/lib/portal-documentation";
 import { PortalPreVisitOverview } from "./PortalPreVisitOverview";
 import { PortalCallCentre, PortalCallbacks } from "./PortalCallCentre";
@@ -42,6 +45,12 @@ const clinicalDocumentationService: ClinicalDocumentationService = {
   load: (data) => getPortalClinicalNote({ data }),
   saveDraft: (data) => savePortalClinicalNote({ data }),
   publish: (data) => publishPortalClinicalNote({ data }),
+};
+
+const clinicalAssistant: ClinicalAssistantService = (data) => organizePortalClinicalDraft({ data });
+const preVisitService = {
+  select: (data: { organizationId: string; patientId: string }) =>
+    getPortalPreVisitHighlights({ data }),
 };
 
 type W = PortalWorkspace;
@@ -213,7 +222,8 @@ function PortalSection({
   if (section === "follow-ups")
     return <PortalAppointments workspace={w} refresh={refresh} mode="follow-ups" />;
   if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
-  if (section === "pre-visit-overview") return <PortalPreVisitOverview workspace={w} />;
+  if (section === "pre-visit-overview")
+    return <PortalPreVisitOverview workspace={w} service={preVisitService} />;
   if (section === "patients") return <PortalVisitHistory workspace={w} />;
   if (section === "visit-history" && w.role === "patient")
     return (
@@ -223,7 +233,13 @@ function PortalSection({
       </div>
     );
   if (section === "documentation" && w.role === "doctor")
-    return <PortalClinicalDocumentation workspace={w} service={clinicalDocumentationService} />;
+    return (
+      <PortalClinicalDocumentation
+        workspace={w}
+        service={clinicalDocumentationService}
+        assistant={clinicalAssistant}
+      />
+    );
   if (section === "digital-registration") return <PatientList w={w} />;
   if (section === "patient-directory")
     return <PortalRegistration workspace={w} refresh={refresh} />;

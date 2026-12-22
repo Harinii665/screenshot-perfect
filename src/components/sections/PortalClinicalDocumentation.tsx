@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
+import {
+  assistantSourceLines,
+  hasContactLikeText,
+  type ClinicalAssistantService,
+} from "@/lib/portal-ai";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/shared/SectionCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -33,9 +39,11 @@ const date = (v: string, zone: string) => {
 export function PortalClinicalDocumentation({
   workspace: w,
   service,
+  assistant,
 }: {
   workspace: PortalWorkspace;
   service: ClinicalDocumentationService;
+  assistant?: ClinicalAssistantService | undefined;
 }) {
   const [selected, setSelected] = useState("");
   const [query, setQuery] = useState("");
@@ -104,6 +112,7 @@ export function PortalClinicalDocumentation({
           w={w}
           visit={visit}
           service={service}
+          assistant={assistant}
           onDirty={setDirty}
         />
       ) : (
@@ -119,11 +128,13 @@ function NoteEditor({
   w,
   visit,
   service,
+  assistant,
   onDirty,
 }: {
   w: PortalWorkspace;
   visit: Visit;
   service: ClinicalDocumentationService;
+  assistant?: ClinicalAssistantService | undefined;
   onDirty: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState<ClinicalDraft>(emptyClinicalDraft);
@@ -131,6 +142,9 @@ function NoteEditor({
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState(false);
+  const [suggestion, setSuggestion] = useState("");
+  const [aiError, setAiError] = useState("");
+  const [fictionalOnly, setFictionalOnly] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const lock = useRef(false);
@@ -142,6 +156,8 @@ function NoteEditor({
   const [reload, setReload] = useState(0);
   function applyNote(n: ClinicalNote | null) {
     setNote(n);
+    setSuggestion("");
+    setAiError("");
     setDraft(
       n
         ? { clinicianNote: n.clinicianNote, patientSummary: n.patientSummary, followUp: n.followUp }
@@ -193,6 +209,8 @@ function NoteEditor({
   function update(k: keyof ClinicalDraft, value: string) {
     const next = { ...draft, [k]: value };
     setDraft(next);
+    setSuggestion("");
+    setAiError("");
     setReview(false);
     setStatus("");
     onDirty(
@@ -207,6 +225,38 @@ function NoteEditor({
             : emptyClinicalDraft,
         ),
     );
+  }
+  async function proposeStructure() {
+    if (!assistant || !fictionalOnly || lock.current || !loaded || note?.publishedAt) return;
+    if (
+      !assistantSourceLines(draft.clinicianNote) ||
+      draft.clinicianNote.length > 4000 ||
+      hasContactLikeText(draft.clinicianNote)
+    ) {
+      setAiError(
+        "Enter 2–16 separate fictional note lines (up to 4,000 characters) without contact details or record IDs.",
+      );
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    setAiError("");
+    setSuggestion("");
+    setReview(false);
+    try {
+      const result = await assistant({ ...key, source: draft.clinicianNote, fictionalOnly: true });
+      if (!live.current) return;
+      if (!result.ok || !result.suggestion || result.suggestion.length > 10000) {
+        setAiError("AI structure unavailable. Your original note is unchanged.");
+        return;
+      }
+      setSuggestion(result.suggestion);
+    } catch {
+      if (live.current) setAiError("AI structure unavailable. Your original note is unchanged.");
+    } finally {
+      lock.current = false;
+      if (live.current) setBusy(false);
+    }
   }
   async function save() {
     if (lock.current || !loaded || note?.publishedAt) return;
@@ -331,6 +381,64 @@ function NoteEditor({
               onChange={(e) => update("clinicianNote", e.target.value)}
             />
           </label>
+          {assistant && !note?.publishedAt && (
+            <div className="space-y-3 rounded-md border p-3">
+              <h3 className="text-sm font-medium">AI draft assistant</h3>
+              <p className="text-xs text-muted-foreground">
+                Enter separate lines of fictional clinician notes above. Groq organises your
+                original statements into sections. It cannot add medical findings or approve a note.
+              </p>
+              <label className="flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={fictionalOnly}
+                  disabled={busy}
+                  onChange={(e) => setFictionalOnly(e.target.checked)}
+                />
+                I confirm these are fictional, non-identifying statements and may be sent to Groq.
+              </label>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || !fictionalOnly || !draft.clinicianNote.trim()}
+                onClick={proposeStructure}
+              >
+                <Sparkles className="size-4" /> Suggest note structure
+              </Button>
+              {aiError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {aiError}
+                </p>
+              )}
+              {suggestion && (
+                <div className="space-y-2 rounded-md bg-muted/50 p-3">
+                  <h4 className="text-sm font-medium">Review AI-assisted draft</h4>
+                  <p className="text-sm whitespace-pre-wrap">{suggestion}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Check the section labels and every original statement. Applying this only edits
+                    the unsaved private notes; it does not save or publish.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => update("clinicianNote", suggestion)}
+                    >
+                      Use suggested structure
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setSuggestion("")}
+                    >
+                      Dismiss suggestion
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <label className="block space-y-1 text-sm font-medium">
             Patient-facing consultation summary (3,000 characters)
             <textarea

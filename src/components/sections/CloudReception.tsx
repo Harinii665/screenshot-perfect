@@ -7,6 +7,7 @@ import {
   submitReceptionInput,
   type Language,
 } from "@/lib/receptionist";
+import { hasContactLikeText } from "@/lib/portal-ai";
 import type { BookingTurnHandler } from "@/lib/portal-conversation";
 import { voice } from "@/lib/voice-client";
 import {
@@ -22,12 +23,14 @@ export function CloudReception({
   callId,
   bookingActive,
   onBookingTurn,
+  allowAIUnderstanding = true,
 }: {
   language: Language;
   languages: Language[];
   callId: string;
   bookingActive?: boolean;
   onBookingTurn?: BookingTurnHandler;
+  allowAIUnderstanding?: boolean;
 }) {
   const { audio, update, active } = useReception();
   const [lang, setLang] = useState(language);
@@ -108,14 +111,19 @@ export function CloudReception({
         ? "unknown"
         : exact !== "unknown"
           ? exact
-          : (
-              await voice(
-                audio.cloudCode,
-                detected,
-                { action: "understand", text: request },
-                signal,
-              )
-            ).intent;
+          : !allowAIUnderstanding ||
+              bookingActive ||
+              /\p{Nd}/u.test(request) ||
+              hasContactLikeText(request)
+            ? "unknown"
+            : (
+                await voice(
+                  audio.cloudCode,
+                  detected,
+                  { action: "understand", text: request },
+                  signal,
+                )
+              ).intent;
       if (signal.aborted) return;
       if (!intent) throw new Error();
       if (

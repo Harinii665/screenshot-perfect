@@ -140,7 +140,7 @@ function Details({
       {service && (
         <SectionCard
           title="AI-assisted highlights"
-          description="AI selects source facts for clinician review; it cannot create medical claims."
+          description="AI ranks the loaded appointment facts for review using anonymous status information. It does not receive patient names, notes or record IDs."
         >
           <div className="mb-3">
             <Button disabled={busy || !facts.length} onClick={generate}>

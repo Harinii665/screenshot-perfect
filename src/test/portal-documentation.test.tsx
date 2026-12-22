@@ -185,3 +185,25 @@ it("loads published summaries only for patients and correctly handles a retry", 
   expect(screen.getByText(saved.followUp)).toBeInTheDocument();
   expect(load).toHaveBeenCalledTimes(2);
 });
+
+it("requires fictional consent and clinician review before applying an AI suggestion, without saving or publishing", async () => {
+  const api = service();
+  const assistant = vi.fn(async () => ({
+    ok: true as const,
+    suggestion: "Reported history:\n- Fictional observation\n- Fictional note",
+  }));
+  render(<PortalClinicalDocumentation workspace={w} service={api} assistant={assistant} />);
+  fireEvent.click(screen.getByRole("button", { name: /Arjun Test/ }));
+  const notes = await screen.findByLabelText(/Private clinician notes/);
+  fireEvent.change(notes, { target: { value: "Fictional observation\nFictional note" } });
+  expect(screen.getByRole("button", { name: "Suggest note structure" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/I confirm these are fictional/));
+  fireEvent.click(screen.getByRole("button", { name: "Suggest note structure" }));
+  await screen.findByText("Review AI-assisted draft");
+  expect(notes).toHaveValue("Fictional observation\nFictional note");
+  expect(api.saveDraft).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Use suggested structure" }));
+  expect(notes).toHaveValue("Reported history:\n- Fictional observation\n- Fictional note");
+  expect(api.saveDraft).not.toHaveBeenCalled();
+  expect(api.publish).not.toHaveBeenCalled();
+});

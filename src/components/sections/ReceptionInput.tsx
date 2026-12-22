@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useReception } from "@/lib/receptionist-store";
+import { hasContactLikeText, type ReceptionAssistant } from "@/lib/portal-ai";
 import type { BookingTurnHandler } from "@/lib/portal-conversation";
 import {
   classifyReceptionInput,
@@ -54,18 +55,21 @@ export function ReceptionInput({
   allowedLanguages,
   bookingActive,
   onBookingTurn,
+  assistant,
 }: {
   callId: string;
   initialLanguage: Language;
   allowedLanguages: Language[];
   bookingActive?: boolean;
   onBookingTurn?: BookingTurnHandler;
+  assistant?: ReceptionAssistant | undefined;
 }) {
   const { update, audio } = useReception();
   const [language, setLanguage] = useState(initialLanguage);
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(false);
   const turn = useRef<AbortController | null>(null);
   const [notice, setNotice] = useState("");
   const [availability, setAvailability] = useState<
@@ -166,18 +170,42 @@ export function ReceptionInput({
     if (turn.current) return;
     const detected = inputLanguage(text, language);
     const intent = classifyReceptionInput(text, detected);
-    if (onBookingTurn && (bookingActive || intent === "booking")) {
+    const bookingTurn = !!onBookingTurn && (bookingActive || intent === "booking");
+    const useAssistant =
+      !!assistant &&
+      aiEnabled &&
+      !bookingActive &&
+      intent === "unknown" &&
+      allowedLanguages.includes(detected) &&
+      !/\p{Nd}/u.test(text) &&
+      !hasContactLikeText(text);
+    if (bookingTurn || useAssistant) {
       const task = new AbortController();
       turn.current = task;
       setProcessing(true);
       audio.stopSpeech();
-      void onBookingTurn(text, detected, intent, task.signal)
-        .then((handled) => {
-          if (!handled && !task.signal.aborted)
-            update((call, now) =>
-              call.id === callId ? submitReceptionInput(call, text, language, now) : call,
-            );
-        })
+      void (async () => {
+        let inferred = intent;
+        if (useAssistant && assistant) {
+          try {
+            const result = await assistant(text, detected);
+            if (task.signal.aborted) return;
+            if (result.ok) inferred = result.intent;
+            else setNotice("AI understanding is unavailable. Using the standard receptionist.");
+          } catch {
+            if (task.signal.aborted) return;
+            setNotice("AI understanding is unavailable. Using the standard receptionist.");
+          }
+        }
+        if (task.signal.aborted) return;
+        if (onBookingTurn && (bookingTurn || inferred === "booking")) {
+          if (await onBookingTurn(text, detected, inferred, task.signal)) return;
+        }
+        if (!task.signal.aborted)
+          update((call, now) =>
+            call.id === callId ? submitReceptionInput(call, text, language, now, inferred) : call,
+          );
+      })()
         .catch(() => {
           if (!task.signal.aborted)
             setNotice("Request could not be processed. Ask staff for help.");
@@ -207,6 +235,18 @@ export function ReceptionInput({
         phrases only. Select your language, then click Speak for each turn. Recognised speech is
         sent automatically, including supported simulated staff and callback requests.
       </p>
+      {assistant && !bookingActive && (
+        <label className="flex items-start gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={aiEnabled}
+            disabled={processing || listening}
+            onChange={(e) => setAiEnabled(e.target.checked)}
+          />
+          AI understanding of fictional administrative requests (unfamiliar phrases may be sent to
+          Groq; do not enter real or identifying details).
+        </label>
+      )}
       <label className="block space-y-1 text-sm font-medium">
         Input language
         <select
