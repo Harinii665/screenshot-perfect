@@ -27,6 +27,7 @@ import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
 import { PortalVisitHistory } from "./PortalVisitHistory";
 import { PortalClinicalDocumentation } from "./PortalClinicalDocumentation";
+import { PortalPatientAssistant } from "./PortalPatientAssistant";
 import { PortalPatientSummaries } from "./PortalPatientSummaries";
 import {
   getPortalClinicalNote,
@@ -177,6 +178,7 @@ function sectionDescription(section: string) {
     schedule: "Your authorised consultation schedule.",
     patients: "Review assigned patient records and their saved visit history.",
     "visit-history": "Review your saved appointment history.",
+    "ai-assistant": "Ask about your linked records and clinic information.",
     "pre-visit-overview":
       "Review available registration and appointment information before consultations.",
     "patient-directory": "Patient records in this organisation.",
@@ -240,6 +242,8 @@ function PortalSection({
         assistant={clinicalAssistant}
       />
     );
+  if (section === "ai-assistant" && w.role === "patient")
+    return <PortalPatientAssistant workspace={w} />;
   if (section === "digital-registration") return <PatientList w={w} />;
   if (section === "patient-directory")
     return <PortalRegistration workspace={w} refresh={refresh} />;

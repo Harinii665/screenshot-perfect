@@ -53,6 +53,9 @@ import {
   classifyPortalReception,
 } from "./portal-ai.server";
 
+import { patientAssistantInput } from "./portal-patient-assistant";
+import { answerPortalPatient } from "./portal-patient-assistant.server";
+
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
@@ -284,4 +287,12 @@ export const understandPortalReception = createServerFn({ method: "POST" })
   .inputValidator((d) => receptionAssistantInput.parse(d))
   .handler(async ({ data, context }) =>
     classifyPortalReception(context.supabase, context.userId, data),
+  );
+
+// Read-only patient assistant: no patient ID or model-generated database query is accepted.
+export const askPortalPatientAssistant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => patientAssistantInput.parse(d))
+  .handler(async ({ data, context }) =>
+    answerPortalPatient(context.supabase, context.userId, data),
   );

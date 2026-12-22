@@ -50,3 +50,11 @@ to quota or charges, and per-instance request limits are only best effort.
 
 Failure of AI requests must not block manual documentation, appointment
 booking, pre-visit facts, or the browser receptionist.
+
+## Read-only patient assistant
+
+The private Patient Portal additionally exposes AI Assistant for active patient memberships in fictional organisations. Seven suggested questions cover the next scheduled/confirmed appointment, next doctor, registration status, active visit status, upcoming booked follow-ups, published consultation summaries, and clinic hours. They work without a model call.
+
+The authenticated server selects the organisation and checks patient role, uses the caller's existing RLS-scoped workspace and independently obtains linked patient IDs using both organisation and profile ID. It then filters appointments and published summaries to those links. The published-summary RPC is the only clinical-text source; private clinician notes are not queried. Results use fixed templates and original published text (never model-generated medical content). A capped or failed appointment snapshot cannot be presented as a definitive next/no appointment.
+
+Optional free text uses a bounded Groq intent classifier only on explicit opt-in, fictional non-identifying questions. The classifier does not see database records, names from records, clinical notes, or summaries. Obvious identifying and out-of-scope text is rejected locally; this is not a complete de-identification guarantee. The server accepts only supported enumerated intents, not generated queries, answers or write operations. Unknown intent and provider failures have safe non-AI alternatives. Conversation display is ephemeral and questions are independent; neither the conversation nor free text is saved by this feature. The MVP is not for real patient data, medical advice, or emergency triage.
