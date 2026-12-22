@@ -101,3 +101,15 @@ it("routes booking details locally without sending them to the language model", 
   expect(mocks.voice).not.toHaveBeenCalled();
   expect(update).not.toHaveBeenCalled();
 });
+
+it("shows local request timing without storing or repeating booking details", async () => {
+  const handler = vi.fn(async () => true);
+  mount("English", handler);
+  typeRequest("+12025550101");
+  await waitFor(() => expect(screen.getByText("Response timing")).toBeInTheDocument());
+  fireEvent.click(screen.getByText("Response timing"));
+  expect(screen.getByText("Request processing")).toBeVisible();
+  expect(screen.queryByText("Speech recognition")).not.toBeInTheDocument();
+  expect(screen.queryByText("+12025550101")).not.toBeInTheDocument();
+  expect(mocks.voice).not.toHaveBeenCalled();
+});

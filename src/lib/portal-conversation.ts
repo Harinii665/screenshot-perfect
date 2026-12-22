@@ -198,6 +198,13 @@ function msg(key: keyof typeof messages, lang: Language) {
 export function bookingPrompt(lang: Language) {
   return msg("name", lang);
 }
+/** Exact, author-written prompts only. Never prepare patient details, dynamic slots or confirmations. */
+export function nextBookingVoicePrompt(text: string, lang: Language): string | undefined {
+  if (text === msg("name", lang)) return msg("phone", lang);
+  if (text === msg("newName", lang)) return msg("newPhone", lang);
+  if (text === msg("phone", lang) || text === msg("newPhone", lang)) return msg("birth", lang);
+  return undefined;
+}
 function normalized(text: string) {
   return digits(text)
     .normalize("NFKC")

@@ -44,6 +44,11 @@ export function CloudReception({
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
+  const [timing, setTiming] = useState<{
+    pauseMs?: number;
+    recognitionMs?: number;
+    processingMs: number;
+  } | null>(null);
   const current = useRef<AbortController | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const captureCleanup = useRef<(() => void) | null>(null);
@@ -86,8 +91,19 @@ export function CloudReception({
       if (!signal.aborted) setBusy(false);
     }
   }
-  async function send(input: string | Blob) {
+  async function send(input: string | Blob, pauseMs?: number) {
     const signal = begin();
+    setTiming(null);
+    const started = performance.now();
+    let recognizedAt = started;
+    const recordTiming = () => {
+      if (!signal.aborted)
+        setTiming({
+          ...(pauseMs === undefined ? {} : { pauseMs }),
+          ...(typeof input === "string" ? {} : { recognitionMs: recognizedAt - started }),
+          processingMs: performance.now() - recognizedAt,
+        });
+    };
     let stage: "recognition" | "understanding" =
       typeof input === "string" ? "understanding" : "recognition";
     setNotice(stage === "recognition" ? `Recognizing ${lang} speech…` : "Understanding request…");
@@ -97,6 +113,7 @@ export function CloudReception({
           ? input.trim()
           : (await voice(audio.cloudCode, lang, input, signal)).text;
       if (!request || signal.aborted) throw new Error();
+      recognizedAt = performance.now();
       setText(request);
       stage = "understanding";
       setNotice("Understanding request…");
@@ -104,6 +121,7 @@ export function CloudReception({
       const exact = classifyReceptionInput(request, detected);
       if (onBookingTurn && (bookingActive || exact === "booking")) {
         if (await onBookingTurn(request, detected, exact, signal)) {
+          recordTiming();
           setText("");
           setNotice("");
           return;
@@ -135,6 +153,7 @@ export function CloudReception({
         onBookingTurn &&
         (await onBookingTurn(request, detected, intent, signal))
       ) {
+        recordTiming();
         setText("");
         setNotice("");
         return;
@@ -142,6 +161,7 @@ export function CloudReception({
       update((call, now) =>
         call.id === callId ? submitReceptionInput(call, request, lang, now, intent) : call,
       );
+      recordTiming();
       setText("");
       setNotice("");
     } catch {
@@ -226,6 +246,7 @@ export function CloudReception({
       rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
       recorder.current = rec;
       const parts: Blob[] = [];
+      let turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn);
       rec.ondataavailable = (event) => {
         if (event.data.size) parts.push(event.data);
       };
@@ -239,7 +260,10 @@ export function CloudReception({
         captureCleanup.current = null;
         setRecording(false);
         if (stopReason === "send" && parts.length) {
-          void send(new Blob(parts, { type: mime }));
+          void send(
+            new Blob(parts, { type: mime }),
+            Math.max(0, performance.now() - turn.lastVoice),
+          );
         } else {
           setHandsFree(false);
           setNotice(
@@ -251,7 +275,7 @@ export function CloudReception({
       };
       rec.start();
       setRecording(true);
-      let turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn);
+      turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn);
       timer = window.setInterval(() => {
         if (!rec || rec.state !== "recording") return;
         analyser.getFloatTimeDomainData(samples);
@@ -421,6 +445,49 @@ export function CloudReception({
               Send request
             </Button>
           </form>
+          {(timing || audio.timing) && (
+            <details className="rounded border bg-background p-2 text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-medium">Response timing</summary>
+              <dl className="mt-2 grid grid-cols-[1fr_auto] gap-1">
+                {timing?.pauseMs !== undefined && (
+                  <>
+                    <dt>Recording finish wait</dt>
+                    <dd>{(timing.pauseMs / 1000).toFixed(2)} s</dd>
+                  </>
+                )}
+                {timing?.recognitionMs !== undefined && (
+                  <>
+                    <dt>Speech recognition</dt>
+                    <dd>{(timing.recognitionMs / 1000).toFixed(2)} s</dd>
+                  </>
+                )}
+                {timing && (
+                  <>
+                    <dt>Request processing</dt>
+                    <dd>{(timing.processingMs / 1000).toFixed(2)} s</dd>
+                  </>
+                )}
+                {audio.timing && (
+                  <>
+                    <dt>
+                      Audio start (
+                      {audio.timing.source === "cached" || audio.timing.source === "prepared"
+                        ? "reused audio"
+                        : audio.timing.source === "browser"
+                          ? "browser"
+                          : "Sarvam"}
+                      )
+                    </dt>
+                    <dd>{(audio.timing.ms / 1000).toFixed(2)} s</dd>
+                  </>
+                )}
+              </dl>
+              <p className="mt-2">
+                Latest request and latest audio playback, measured locally. No conversation details
+                are stored with these measurements.
+              </p>
+            </details>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -428,6 +495,7 @@ export function CloudReception({
             onClick={() => {
               pauseListening();
               audio.setCloudCode("");
+              setTiming(null);
               setNotice("");
               setText("");
             }}

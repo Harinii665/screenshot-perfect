@@ -10,7 +10,8 @@ describe("hands-free voice turns", () => {
     let state = startSpeechTurn(0);
     for (const time of [80, 160, 240, 320]) state = advanceSpeechTurn(state, 0.06, time).next;
     expect(advanceSpeechTurn(state, 0, 800).decision).toBe("listen");
-    expect(advanceSpeechTurn(state, 0, 1280).decision).toBe("send");
+    expect(advanceSpeechTurn(state, 0, 1119).decision).toBe("listen");
+    expect(advanceSpeechTurn(state, 0, 1120).decision).toBe("send");
   });
   it.each(["Hindi", "Telugu"] as const)(
     "keeps quiet trailing syllables and a brief mid-sentence pause in %s",

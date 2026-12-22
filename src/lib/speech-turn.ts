@@ -1,6 +1,6 @@
 /** Local, bounded silence detection for opt-in microphone turns. */
 export const SPEECH_FRAME_MS = 80;
-export const SILENCE_MS = 960;
+export const SILENCE_MS = 800;
 export const INDIC_SILENCE_MS = 1360;
 export const INITIAL_WAIT_MS = 8000;
 export const INDIC_INITIAL_WAIT_MS = 10000;

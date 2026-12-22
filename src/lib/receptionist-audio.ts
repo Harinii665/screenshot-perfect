@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { voice as cloudVoice } from "./voice-client";
 import type { DemoCall, Language } from "./receptionist";
+import { nextBookingVoicePrompt } from "./portal-conversation";
+import { VoicePromptCache, type AudioSource } from "./voice-prompt-cache";
 
 const locales: Record<Language, string> = {
   English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN",
@@ -10,6 +12,7 @@ export interface ReceptionAudio {
   cloudCode: string;
   setCloudCode: (code:string)=>void;
   speaking: boolean;
+  timing?: { ms: number; source: AudioSource } | null;
   finishedMessage: DemoCall["messages"][number] | null;
   enabled: boolean;
   notice: string;
@@ -23,8 +26,13 @@ export interface ReceptionAudio {
 export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio {
   const [cloudCode,setCloudCode]=useState("");
   const cloudAudio=useRef<HTMLAudioElement|null>(null);
-  const voiceCache = useRef(new Map<string, string>());
-  useEffect(() => { voiceCache.current.clear(); }, [cloudCode, active?.id]);
+  const voiceCache = useRef(new VoicePromptCache());
+  const [timing, setTiming] = useState<NonNullable<ReceptionAudio["timing"]> | null>(null);
+  useEffect(() => {
+    voiceCache.current.clear();
+    setTiming(null);
+    return () => voiceCache.current.clear();
+  }, [cloudCode, active?.id]);
   const pending=useRef<AbortController|null>(null);
   useEffect(()=>{if(active?.status!=="ai")setCloudCode("");},[active?.status]);
   const [speaking,setSpeaking] = useState(false);
@@ -63,6 +71,7 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     setNotice("");
     if (!next) {
       stopSpeech();
+      voiceCache.current.clear();
       setReady(false);
       if (ctxRef.current) void ctxRef.current.suspend().catch(() => undefined);
     } else {
@@ -121,6 +130,8 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     stopSpeech();
     setNotice("");
     setSpeaking(true);
+    setTiming(null);
+    const started = performance.now();
     const generation = speechGeneration.current;
     const complete = () => {
       if (generation !== speechGeneration.current) return;
@@ -131,31 +142,32 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
       const task=new AbortController();
       pending.current=task;
       try{
-        const key = JSON.stringify([message.language, message.text]);
-        let wav = voiceCache.current.get(key);
-        if (!wav) {
-          setNotice("Preparing voice response…");
-          wav = (await cloudVoice(cloudCode,message.language,{action:"speak",text:message.text},task.signal)).wav;
-          if(task.signal.aborted)return;
-          if(!wav)throw new Error();
-          // Temporary, bounded in-memory cache. Clears when the call/code changes.
-          if(voiceCache.current.size >= 8) {
-            const first = voiceCache.current.keys().next().value;
-            if(first) voiceCache.current.delete(first);
-          }
-          voiceCache.current.set(key, wav);
-        }
-        if(task.signal.aborted)return;
+        const load = async (language: Language, text: string, signal: AbortSignal) => {
+          const wav = (await cloudVoice(cloudCode, language, { action: "speak", text }, signal)).wav;
+          if (!wav) throw new Error("Voice unavailable");
+          return wav;
+        };
+        setNotice("Preparing voice response…");
+        const { wav, source } = await voiceCache.current.get(
+          message.language, message.text, load, task.signal,
+        );
+        if (task.signal.aborted || generation !== speechGeneration.current) return;
         setNotice("");
-        const player=new Audio("data:audio/wav;base64,"+wav);
-        cloudAudio.current=player;
-        player.onended=complete;
-        await player.play();
-        player.onerror=()=> {
-          if(generation !== speechGeneration.current) return;
+        const player = new Audio("data:audio/wav;base64," + wav);
+        cloudAudio.current = player;
+        player.onended = complete;
+        player.onerror = () => {
+          if (generation !== speechGeneration.current) return;
           setNotice("Voice playback failed. Read the reply or replay it.");
           complete();
         };
+        await player.play();
+        if (task.signal.aborted || generation !== speechGeneration.current) return;
+        setTiming({ ms: performance.now() - started, source });
+        // While this reply is playing, prepare only a known static next question.
+        // No caller data, booking actions or dynamic confirmations are sent speculatively.
+        const next = nextBookingVoicePrompt(message.text, message.language);
+        if (next) voiceCache.current.prepare(message.language, next, load);
         return;
       }catch{
         if(task.signal.aborted)return;
@@ -181,6 +193,10 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     if (voice) utterance.voice = voice;
     utterance.rate = 0.95;
     utterance.volume = 0.85;
+    utterance.onstart = () => {
+      if (generation === speechGeneration.current)
+        setTiming({ ms: performance.now() - started, source: "browser" });
+    };
     utterance.onerror = () => {
       if (generation === speechGeneration.current) setNotice(`${message.language} speech could not play. Check sound permissions or replay.`);
       complete();
@@ -211,5 +227,5 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
     unlock();
     speak(latestMessage);
   };
-  return { cloudCode,setCloudCode,speaking,finishedMessage,enabled, notice, setEnabled, unlock, replay, stopSpeech };
+  return { cloudCode,setCloudCode,speaking,timing,finishedMessage,enabled, notice, setEnabled, unlock, replay, stopSpeech };
 }
