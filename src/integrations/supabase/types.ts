@@ -355,6 +355,88 @@ export type Database = {
           },
         ]
       }
+      clinical_notes: {
+        Row: {
+          appointment_id: string
+          clinician_note: string
+          created_at: string
+          follow_up: string
+          id: string
+          organization_id: string
+          patient_id: string
+          patient_summary: string
+          practitioner_id: string
+          published_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          appointment_id: string
+          clinician_note: string
+          created_at?: string
+          follow_up?: string
+          id?: string
+          organization_id: string
+          patient_id: string
+          patient_summary?: string
+          practitioner_id: string
+          published_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          appointment_id?: string
+          clinician_note?: string
+          created_at?: string
+          follow_up?: string
+          id?: string
+          organization_id?: string
+          patient_id?: string
+          patient_summary?: string
+          practitioner_id?: string
+          published_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clinical_notes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clinical_notes_patient_fkey"
+            columns: ["organization_id", "patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "clinical_notes_practitioner_fkey"
+            columns: ["organization_id", "practitioner_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "clinical_notes_visit_fkey"
+            columns: [
+              "organization_id",
+              "appointment_id",
+              "patient_id",
+              "practitioner_id",
+            ]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: [
+              "organization_id",
+              "id",
+              "patient_id",
+              "practitioner_id",
+            ]
+          },
+        ]
+      }
       departments: {
         Row: {
           code: string
@@ -703,6 +785,60 @@ export type Database = {
         }
         Relationships: []
       }
+      published_visit_summaries: {
+        Row: {
+          appointment_id: string
+          follow_up: string
+          organization_id: string
+          patient_id: string
+          published_at: string
+          summary: string
+        }
+        ComputedFields: never
+        Insert: {
+          appointment_id: string
+          follow_up?: string
+          organization_id: string
+          patient_id: string
+          published_at: string
+          summary: string
+        }
+        Update: {
+          appointment_id?: string
+          follow_up?: string
+          organization_id?: string
+          patient_id?: string
+          published_at?: string
+          summary?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "published_visit_summaries_note_fkey"
+            columns: ["organization_id", "appointment_id", "patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_notes"
+            referencedColumns: [
+              "organization_id",
+              "appointment_id",
+              "patient_id",
+            ]
+          },
+          {
+            foreignKeyName: "published_visit_summaries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "published_visit_summaries_patient_fkey"
+            columns: ["organization_id", "patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -740,6 +876,17 @@ export type Database = {
           token: string
         }[]
       }
+      get_clinical_note: {
+        Args: { p_appointment_id: string; p_organization_id: string }
+        Returns: {
+          appointment_id: string
+          clinician_note: string
+          follow_up: string
+          patient_summary: string
+          published_at: string
+          updated_at: string
+        }[]
+      }
       get_management_analytics: {
         Args: { p_organization_id: string }
         Returns: Json
@@ -757,9 +904,34 @@ export type Database = {
           registration_status: string
         }[]
       }
+      list_published_visit_summaries: {
+        Args: { p_organization_id: string }
+        Returns: {
+          appointment_id: string
+          follow_up: string
+          patient_id: string
+          published_at: string
+          summary: string
+        }[]
+      }
       my_org_role: {
         Args: { p_organization_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
+      }
+      publish_clinical_note: {
+        Args: {
+          p_appointment_id: string
+          p_expected_updated_at: string
+          p_organization_id: string
+        }
+        Returns: {
+          appointment_id: string
+          clinician_note: string
+          follow_up: string
+          patient_summary: string
+          published_at: string
+          updated_at: string
+        }[]
       }
       register_patient: {
         Args: {
@@ -776,6 +948,24 @@ export type Database = {
       revoke_invitation: {
         Args: { p_invitation_id: string }
         Returns: undefined
+      }
+      save_clinical_note_draft: {
+        Args: {
+          p_appointment_id: string
+          p_clinician_note: string
+          p_expected_updated_at: string
+          p_follow_up: string
+          p_organization_id: string
+          p_patient_summary: string
+        }
+        Returns: {
+          appointment_id: string
+          clinician_note: string
+          follow_up: string
+          patient_summary: string
+          published_at: string
+          updated_at: string
+        }[]
       }
       set_membership: {
         Args: {
