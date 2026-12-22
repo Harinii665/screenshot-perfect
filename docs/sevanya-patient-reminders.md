@@ -1,0 +1,5 @@
+# Patient reminders (private fictional workspace)
+
+The Notifications section is an on-demand, read-only projection of saved records, not a messaging system. It shows scheduled/confirmed visits through seven clinic-calendar days ahead, active visit statuses and recorded queue tokens, cancelled appointment times within that window, incomplete registration, and own consultation summaries published within the past 30 clinic-calendar days. It links to the corresponding source screens. It does not represent when a cancellation occurred, send reminders, track read/unread state, or generate medical recommendations. Snapshot limits and unavailable summaries are disclosed.
+
+The server validates the authenticated patient role and fictional organisation, independently queries linked patient IDs using the caller's profile and organisation, and filters appointments and summary metadata to those IDs. No AI provider, new database schema, service-role key, clinical note text, contact details, or outbound communications are needed.

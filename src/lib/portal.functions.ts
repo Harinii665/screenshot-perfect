@@ -56,6 +56,9 @@ import {
 import { patientAssistantInput } from "./portal-patient-assistant";
 import { answerPortalPatient } from "./portal-patient-assistant.server";
 
+import { reminderInput } from "./portal-notifications";
+import { loadPatientReminders } from "./portal-notifications.server";
+
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
@@ -295,4 +298,11 @@ export const askPortalPatientAssistant = createServerFn({ method: "POST" })
   .inputValidator((d) => patientAssistantInput.parse(d))
   .handler(async ({ data, context }) =>
     answerPortalPatient(context.supabase, context.userId, data),
+  );
+
+export const getPortalPatientReminders = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => reminderInput.parse(d))
+  .handler(async ({ data, context }) =>
+    loadPatientReminders(context.supabase, context.userId, data),
   );

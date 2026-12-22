@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   Activity,
+  Bell,
   CalendarDays,
   ClipboardList,
   FlaskConical,
@@ -27,6 +28,7 @@ import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
 import { PortalVisitHistory } from "./PortalVisitHistory";
 import { PortalClinicalDocumentation } from "./PortalClinicalDocumentation";
+import { PortalPatientNotifications } from "./PortalPatientNotifications";
 import { PortalPatientAssistant } from "./PortalPatientAssistant";
 import { PortalPatientSummaries } from "./PortalPatientSummaries";
 import {
@@ -179,6 +181,7 @@ function sectionDescription(section: string) {
     patients: "Review assigned patient records and their saved visit history.",
     "visit-history": "Review your saved appointment history.",
     "ai-assistant": "Ask about your linked records and clinic information.",
+    notifications: "Review appointment reminders and care updates in your portal.",
     "pre-visit-overview":
       "Review available registration and appointment information before consultations.",
     "patient-directory": "Patient records in this organisation.",
@@ -244,6 +247,8 @@ function PortalSection({
     );
   if (section === "ai-assistant" && w.role === "patient")
     return <PortalPatientAssistant workspace={w} />;
+  if (section === "notifications" && w.role === "patient")
+    return <PortalPatientNotifications workspace={w} />;
   if (section === "digital-registration") return <PatientList w={w} />;
   if (section === "patient-directory")
     return <PortalRegistration workspace={w} refresh={refresh} />;
@@ -366,6 +371,20 @@ function Dashboard({ w }: { w: W }) {
             icon={staff ? PhoneCall : Activity}
           />
         </div>
+      )}
+      {w.role === "patient" && (
+        <Link
+          to="/portal"
+          search={{ section: "notifications" }}
+          className="flex items-center gap-3 rounded-xl border bg-card p-4 text-sm hover:border-primary/40"
+        >
+          <Bell className="size-5 text-primary shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-medium">Review your reminders</p>
+            <p className="text-muted-foreground">Upcoming visits, registration and care updates</p>
+          </div>
+          <span className="ml-auto text-primary font-medium">View</span>
+        </Link>
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {shortcuts.map((n) => (
