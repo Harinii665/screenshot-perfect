@@ -74,7 +74,7 @@ export const WORKSPACES: Workspace[] = [
       item("digital-registration", "Digital Registration", ClipboardList, "M2", "Complete pre-registration forms before you arrive.", true),
       item("visit-status", "Visit Status", Activity, "M2", "Follow your check-in, queue position and waiting status.", true),
       item("health-records", "Health Records", FolderHeart, "M3", "A connected index of your records across care providers.", true),
-      item("documents", "Documents", FileText, "M3", "Upload, organise and share your healthcare documents."),
+      item("documents", "Documents", FileText, "M3", "Extract and review fictional document text locally.", true),
       item("prescriptions", "Prescriptions", Pill, "M3", "View prescriptions shared with you by your care team."),
       item("diagnostic-results", "Diagnostic Results", FlaskConical, "M4", "See results once your care team has authorised their release."),
       item("follow-ups", "Follow-ups", CalendarCheck, "M4", "Track follow-up activities after your visits."),

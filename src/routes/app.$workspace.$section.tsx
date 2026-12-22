@@ -5,6 +5,7 @@ import { ReceptionSettingsScreen, ReceptionCallScreen, ReceptionAnalyticsScreen 
 import { AppointmentWorkspace } from "@/components/sections/AppointmentBooking";
 import { VisitRegistration, CheckInScreen, PatientVisitStatus, QueueScreen, ClinicalSchedule, PatientFlowAnalytics } from "@/components/sections/VisitFlow";
 import { ClinicalSummaries, ClinicalDocumentation, PatientHealthRecords } from "@/components/sections/Clinical";
+import { DemoDocuments } from "@/components/sections/DemoDocuments";
 import { PlannedSection } from "@/components/sections/PlannedSection";
 import { getNavItem, getWorkspace } from "@/lib/workspaces";
 
@@ -35,6 +36,7 @@ function SectionPage() {
   if (id === "clinical" && section === "consultations") return <QueueScreen clinical/>;
   if (id === "clinical" && section === "ai-patient-summaries") return <ClinicalSummaries/>;
   if (id === "clinical" && section === "documentation") return <ClinicalDocumentation/>;
+  if (id === "patient" && section === "documents") return <DemoDocuments/>;
   if (id === "patient" && section === "health-records") return <PatientHealthRecords/>;
   if (id === "clinical" && section === "schedule") return <ClinicalSchedule/>;
   if (id === "management" && section === "patient-flow-analytics") return <PatientFlowAnalytics/>;
