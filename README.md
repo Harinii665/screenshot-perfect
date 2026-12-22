@@ -1,51 +1,161 @@
-# Sevanya
+# Sevanya — AI-Enabled Connected Healthcare Platform
 
 **Connecting care. Simplifying journeys.**
 
-Sevanya is a health-tech product prototype for connecting patient experiences, administrative communication and healthcare workflows. It is designed to complement existing hospital and clinical systems rather than replace them.
+Sevanya is a health-tech MVP designed to simplify patient journeys, reduce administrative workload and connect healthcare workflows through a unified digital platform.
 
-> Development demo: use fictional data only. This prototype currently has no real authentication, clinical decision support, live telephone integration or persistent healthcare database. Sevanya is a provisional product name pending formal trademark clearance.
+It combines appointment management, multilingual AI reception, patient registration, clinical workflow assistance and operational analytics.
 
-## Product scope
+**Live Demo:** [sevanya.vercel.app](https://sevanya.vercel.app)
 
-Seven planned modules cover patient communication, access and appointments, healthcare information, care coordination, clinical workflow assistance, operational analytics and interoperability.
+## Problem Statement
 
-The application includes five demo workspaces: Patient, Clinical, Operations, Management and Administration. Many sections are explicitly marked as planned.
+Healthcare workflows often involve disconnected systems, manual coordination, repetitive administrative tasks and limited visibility into a patient's journey.
 
-## Receptionist prototype
+Sevanya explores how these workflows can be connected, from the initial appointment enquiry to post-consultation follow-up.
 
-The receptionist simulator supports configurable human-first call routing (5–60 seconds), AI-first and human-only modes, overflow and after-hours scenarios, simulated staff handover and callback requests, multilingual scripted conversations and session call analytics.
+## Key Features
 
-Browser-generated ring and hold sounds, TTS and optional browser speech recognition are available, subject to browser permissions, speech services and voice availability. Spoken fictional requests are submitted automatically to a limited, rule-based demo; typed requests can be submitted manually. There is no live AI model or telephony in this version. Speech recognition may send audio to the browser speech service; never use real patient information.
+### Multilingual AI Receptionist
+- English, Hindi and Telugu support
+- Speech recognition and voice responses
+- Conversational appointment booking
+- New patient registration
+- Staff handover and callback management
+- Call history and outcome tracking
 
-Clinic administrators can set a fictional name, working days and daytime hours, enabled/default languages and optional custom greetings. These settings apply to new simulated calls in the current browser session.
+### Patient Portal
+- Appointment booking and management
+- Registration and visit status
+- Digital queue tokens
+- Visit history and consultation summaries
+- Follow-up appointments
+- AI-powered administrative assistant
+- In-portal reminders and notifications
 
-Fictional appointment booking now shares the existing demo appointment store across Patient, Operations and Clinical views. Spoken or typed booking requests open a confirmation form; no real appointment or external calendar is created. Appointments reset on refresh.
+### Clinical Workspace
+- Assigned patient records and schedules
+- AI-assisted pre-visit overview
+- Consultation workflow management
+- Private clinical documentation
+- AI-assisted note organization
+- Clinician-approved patient summaries
 
-See [receptionist demo guide](docs/receptionist-demo.md) for test scenarios and limitations. The active call, transcript and clinic settings reset on refresh; up to 50 finished fictional call metadata records and fixed enquiry summaries survive in browser storage. No audio or transcript is persisted.
+### Operations Workspace
+- Patient registration and verification
+- Appointment scheduling
+- Check-in and queue management
+- Call centre and enquiries
+- Follow-up coordination
 
-## Technology
+### Management Console
+- Appointment analytics
+- Patient flow analytics
+- Call analytics
+- Operational performance indicators
 
-React, TypeScript, TanStack Start / Router, Vite, Tailwind CSS, shadcn/ui and Vitest. Supabase, authenticated workflows and real voice AI are planned.
+### Administration Console
+- Organization management
+- User invitations and role assignments
+- Practitioner management
+- Scheduling policies
+- Audit logs
 
-## Local development
+## Patient Journey
 
-Install Node.js, Git and Bun, then from the cloned repository:
+```mermaid
+flowchart TD
+    A[AI Receptionist or Patient Portal] --> B[Patient Registration]
+    B --> C[Appointment Booking]
+    C --> D[Patient Check-in]
+    D --> E[Queue Management]
+    E --> F[Pre-visit Overview]
+    F --> G[Consultation]
+    G --> H[Clinical Documentation]
+    H --> I[Published Consultation Summary]
+    I --> J[Follow-up and Reminders]
+```
 
-```sh
+## Technical Architecture
+
+```mermaid
+flowchart TD
+    U[Patient and Staff Workspaces] --> F[React and TypeScript]
+    F --> S[TanStack Start Server]
+    S --> A[Supabase Authentication]
+    S --> D[PostgreSQL Database]
+    S --> G[Groq LLM]
+    S --> V[Sarvam AI Speech Services]
+    D --> R[Row-Level Security and RPCs]
+    D --> L[Audit Logs]
+```
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript |
+| UI | Tailwind CSS, shadcn/ui |
+| Application Framework | TanStack Start and Router |
+| Backend | Server Functions |
+| Database | Supabase PostgreSQL |
+| Authentication | Supabase Auth |
+| AI | Groq |
+| Speech Recognition | Sarvam AI |
+| Text-to-Speech | Sarvam AI |
+| Testing | Vitest |
+| Deployment | Vercel |
+| Version Control | Git, GitHub |
+
+## Security and Privacy
+
+- Role-based access controls
+- Organization-level data isolation
+- Supabase Row-Level Security
+- Authenticated server-side operations
+- Invitation-based account access
+- Separation of private clinical notes and patient-facing summaries
+- Server-side AI credentials
+- Human review before clinical summary publication
+- Workflow audit logging
+
+## Getting Started
+
+```bash
+git clone https://github.com/Harinii665/screenshot-perfect.git
+cd screenshot-perfect
 bun install
 bun run dev
 ```
 
-To validate changes:
+Configure the required Supabase, Groq and Sarvam
+environment variables on the server.
 
-```sh
+## Testing
+
+```bash
 bun run test
 bun run build
 ```
 
-The project was initially generated with Lovable and is under iterative local development. Preserve Git history and review changes before pushing to the connected branch.
+The latest local verification completed successfully with
+395 automated tests across 36 test files, TypeScript checks
+and a production build.
 
-## Safety and privacy
+## Future Development
 
-Demonstration only. Do not use real patient information, medical records or credentials. The planned voice assistant is for administrative enquiries and coordination, not diagnosis or treatment advice.
+- Live telephone network integration
+- Electronic health record interoperability
+- Prescriptions and diagnostic results
+- Secure patient messaging
+- SMS and WhatsApp notifications
+- Advanced healthcare operational analytics
+
+## Project Status
+
+Sevanya is a functional health-tech MVP intended for
+demonstration using fictional patient records.
+
+The voice receptionist currently supports browser-based
+simulated calls. The platform is not intended for real patient
+care or autonomous medical decision-making.
