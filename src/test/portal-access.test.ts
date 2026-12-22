@@ -186,3 +186,145 @@ it("loads the receptionist's saved patient IDs and actual departments without a 
     departmentName: "General Medicine",
   });
 });
+
+// Deliberately return the supplied rows even when filters are passed. These
+// tests exercise the independent response checks, not a simulation of RLS.
+function clinicalDb(
+  role: "patient" | "doctor",
+  patientRows: unknown[],
+  appointmentRows: unknown[],
+) {
+  const filters: [string, string, unknown][] = [];
+  const patients = patientRows;
+  const tables: Record<string, unknown> = {
+    profiles: { id: userId, full_name: "Test user", email: "test@example.org" },
+    organization_memberships: [{ organization_id: hospitalA, role }],
+    organizations: [{ id: hospitalA, name: "Fictional Hospital", is_fictional: true }],
+    clinic_settings: null,
+    practitioners: [
+      {
+        id: "own-doctor",
+        display_name: "Own doctor",
+        specialty: "GP",
+        profile_id: userId,
+        is_active: true,
+        is_bookable: true,
+        consultation_duration_minutes: 30,
+      },
+      {
+        id: "other-doctor",
+        display_name: "Other doctor",
+        specialty: "GP",
+        profile_id: "other",
+        is_active: true,
+        is_bookable: true,
+        consultation_duration_minutes: 30,
+      },
+      {
+        id: "inactive-doctor",
+        display_name: "Inactive doctor",
+        specialty: "GP",
+        profile_id: userId,
+        is_active: false,
+        is_bookable: false,
+        consultation_duration_minutes: 30,
+      },
+    ],
+    patients,
+    appointments: appointmentRows,
+  };
+  const from = vi.fn((table: string) => {
+    const data = tables[table] ?? [];
+    const chain = {
+      select: vi.fn(() => chain),
+      eq: vi.fn((key: string, value: unknown) => {
+        filters.push([table, key, value]);
+        return chain;
+      }),
+      in: vi.fn((key: string, value: unknown) => {
+        filters.push([table, key, value]);
+        return chain;
+      }),
+      order: vi.fn(() => chain),
+      range: vi.fn(() => chain),
+      maybeSingle: vi.fn(async () => ({
+        data: Array.isArray(data) ? (data[0] ?? null) : data,
+        error: null,
+      })),
+      then: (resolve: (v: unknown) => unknown) =>
+        Promise.resolve({ data, count: Array.isArray(data) ? data.length : 0, error: null }).then(
+          resolve,
+        ),
+    };
+    return chain;
+  });
+  return { db: { from } as unknown as SupabaseClient<Database>, filters, from };
+}
+const ownPatientRow = {
+  id: "own-patient",
+  full_name: "Own patient",
+  medical_record_number: "PT-OWN",
+  phone: null,
+  email: null,
+  registration_status: "Complete",
+  profile_id: userId,
+};
+const otherPatientRow = {
+  ...ownPatientRow,
+  id: "other-patient",
+  full_name: "Other secret",
+  profile_id: "other",
+};
+const visitRow = {
+  id: "own-visit",
+  patient_id: ownPatientRow.id,
+  practitioner_id: "own-doctor",
+  starts_at: "2026-12-22T04:30:00Z",
+  appointment_type: "Consultation",
+  status: "scheduled",
+  location: "Room 1",
+  department_id: "dept",
+  queue_token: null,
+  queue_date: null,
+};
+it("scopes signed-in patient records and visits to the authenticated profile", async () => {
+  const { db, filters } = clinicalDb("patient", [ownPatientRow], [visitRow]);
+  const r = await loadPortal(db, userId);
+  expect(filters).toContainEqual(["patients", "profile_id", userId]);
+  expect(filters).toContainEqual(["appointments", "patient_id", [ownPatientRow.id]]);
+  expect(r.workspace?.patients).toHaveLength(1);
+  expect(r.workspace?.appointments).toHaveLength(1);
+});
+it("fails closed when the database unexpectedly returns another patient's profile", async () => {
+  const { db, from } = clinicalDb("patient", [ownPatientRow, otherPatientRow], []);
+  await expect(loadPortal(db, userId)).rejects.toThrow("Your workspace could not be loaded");
+  expect(from).not.toHaveBeenCalledWith("appointments");
+});
+it("fails closed when the database unexpectedly returns another patient's visit", async () => {
+  const { db } = clinicalDb(
+    "patient",
+    [ownPatientRow],
+    [{ ...visitRow, patient_id: otherPatientRow.id }],
+  );
+  await expect(loadPortal(db, userId)).rejects.toThrow("Your workspace could not be loaded");
+});
+it("does not request appointments for an unlinked patient account", async () => {
+  const { db, from } = clinicalDb("patient", [], [visitRow]);
+  expect((await loadPortal(db, userId)).workspace?.appointments).toEqual([]);
+  expect(from).not.toHaveBeenCalledWith("appointments");
+});
+it("scopes doctors to active linked practitioner IDs and loaded assigned patients", async () => {
+  const { db, filters } = clinicalDb("doctor", [ownPatientRow, otherPatientRow], [visitRow]);
+  const r = await loadPortal(db, userId);
+  expect(filters).toContainEqual(["appointments", "practitioner_id", ["own-doctor"]]);
+  expect(r.workspace?.patients.map((p) => p.id)).toEqual([ownPatientRow.id]);
+  expect(r.workspace?.patientsTotal).toBe(1);
+  expect(r.workspace?.appointments).toHaveLength(1);
+});
+it.each(["other-doctor", "inactive-doctor"])(
+  "denies visits for unassigned/inactive practitioner %s",
+  async (practitioner_id) => {
+    const { db } = clinicalDb("doctor", [ownPatientRow], [{ ...visitRow, practitioner_id }]);
+    await expect(loadPortal(db, userId)).rejects.toThrow("Your workspace could not be loaded");
+  },
+);

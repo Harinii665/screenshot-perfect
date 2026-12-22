@@ -42,13 +42,26 @@ function mockDb(data: unknown, error: { code: string; message: string } | null =
   const single = vi.fn(async () => result);
   const maybeSingle = vi.fn(async () => result);
   const rpc = vi.fn(() => Object.assign(Promise.resolve(result), { single, maybeSingle }));
-  const from = vi.fn();
+  const filters = vi.fn((_key: string, _value: string) => linkedQuery);
+  const linkedQuery = {
+    select: vi.fn(() => linkedQuery),
+    eq: filters,
+    order: vi.fn(() => linkedQuery),
+    range: vi.fn(async () => ({
+      data: [{ id: patientId, profile_id: user }],
+      count: 1,
+      error: null,
+    })),
+  };
+  const from = vi.fn(() => linkedQuery);
   return {
     db: { rpc, from } as unknown as SupabaseClient<Database>,
     rpc,
     single,
     maybeSingle,
     from,
+    filters,
+    linkedQuery,
   };
 }
 beforeEach(() => {
@@ -161,7 +174,7 @@ it("does not leak raw clinical text in errors and does not report a stale save a
 });
 it("lists only the patient RPC projection even if the result contains extra private fields", async () => {
   vi.mocked(authorizedPortalRole).mockResolvedValue("patient");
-  const { db, rpc, from } = mockDb([
+  const { db, rpc, from, filters } = mockDb([
     { ...summary, clinician_note: draft.clinicianNote, internal: "private" },
   ]);
   const result = await loadPublishedVisitSummaries(db, user, organizationId);
@@ -180,7 +193,11 @@ it("lists only the patient RPC projection even if the result contains extra priv
   expect(rpc).toHaveBeenCalledWith("list_published_visit_summaries", {
     p_organization_id: organizationId,
   });
-  expect(from).not.toHaveBeenCalled();
+  expect(from).toHaveBeenCalledWith("patients");
+  expect(filters.mock.calls).toEqual([
+    ["organization_id", organizationId],
+    ["profile_id", user],
+  ]);
 });
 it("does not load patient summaries for staff and does not accept an unpublished result", async () => {
   const { db, rpc } = mockDb([summary]);
@@ -196,4 +213,28 @@ it("does not load patient summaries for staff and does not accept an unpublished
       )
     ).ok,
   ).toBe(false);
+});
+
+it("rejects summary rows belonging to another patient and incomplete ownership reads", async () => {
+  vi.mocked(authorizedPortalRole).mockResolvedValue("patient");
+  const otherPatient = mockDb([{ ...summary, patient_id: "00000000-0000-4000-8000-000000000099" }]);
+  expect((await loadPublishedVisitSummaries(otherPatient.db, user, organizationId)).ok).toBe(false);
+  const wrongProfile = mockDb([summary]);
+  wrongProfile.linkedQuery.range.mockResolvedValueOnce({
+    data: [{ id: patientId, profile_id: "other" }],
+    count: 1,
+    error: null,
+  });
+  expect((await loadPublishedVisitSummaries(wrongProfile.db, user, organizationId)).ok).toBe(false);
+  expect(wrongProfile.rpc).not.toHaveBeenCalled();
+});
+it("does not read summaries for an account with no linked patient", async () => {
+  vi.mocked(authorizedPortalRole).mockResolvedValue("patient");
+  const { db, rpc, linkedQuery } = mockDb([summary]);
+  linkedQuery.range.mockResolvedValueOnce({ data: [], count: 0, error: null });
+  expect(await loadPublishedVisitSummaries(db, user, organizationId)).toEqual({
+    ok: true,
+    summaries: [],
+  });
+  expect(rpc).not.toHaveBeenCalled();
 });

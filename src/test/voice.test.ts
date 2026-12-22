@@ -80,3 +80,27 @@ it("requests Telugu audio and hides upstream errors", async () => {
   expect(JSON.parse(mock.mock.calls[0]?.[1].body).language_code).toBe("te-IN");
   expect(await (await send(req)).json()).toEqual({});
 });
+it("rejects an oversized JSON request with no or false content-length before provider calls", async () => {
+  const body = JSON.stringify({ action: "check", extra: "x".repeat(5100) });
+  for (const length of [undefined, "10"]) {
+    const headers = new Headers({ "content-type": "application/json", "x-demo-code": code });
+    if (length) headers.set("content-length", length);
+    const r = await voiceRequest(
+      new Request("https://example.org/api/sevanya-voice", { method: "POST", headers, body }),
+    );
+    expect(r.status).toBe(413);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  }
+  expect(mock).not.toHaveBeenCalled();
+});
+it("rejects oversized audio without a declared content-length", async () => {
+  const r = await voiceRequest(
+    new Request("https://example.org/api/sevanya-voice", {
+      method: "POST",
+      headers: { "content-type": "audio/webm", "x-language": "en-IN", "x-demo-code": code },
+      body: new Uint8Array(900001),
+    }),
+  );
+  expect(r.status).toBe(413);
+  expect(mock).not.toHaveBeenCalled();
+});

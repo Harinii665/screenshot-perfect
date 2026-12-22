@@ -22,7 +22,8 @@ export function safeMessage(error: { code?: string; message: string }, fallback:
 
 function check(step: string, error: { message: string } | null): void {
   if (!error) return;
-  console.error(`[portal] ${step}: ${error.message}`);
+  // Do not log backend error messages that may include private record values.
+  console.error(`[portal] ${step}: read failed`);
   throw new Error("Your workspace could not be loaded.");
 }
 
@@ -175,18 +176,20 @@ export async function loadPortal(
   };
 
   if (clinical) {
-    const result = await readPortalRecords((from, to) =>
-      db
+    const result = await readPortalRecords((from, to) => {
+      let query = db
         .from("patients")
         .select(
           "id, medical_record_number, full_name, phone, email, registration_status, profile_id",
           { count: "exact" },
         )
-        .eq("organization_id", org)
-        .order("full_name")
-        .order("id")
-        .range(from, to),
-    );
+        .eq("organization_id", org);
+      // Add an explicit ownership filter in addition to row-level security.
+      if (role === "patient") query = query.eq("profile_id", userId);
+      return query.order("full_name").order("id").range(from, to);
+    });
+    if (role === "patient" && result.rows.some((p) => p.profile_id !== userId))
+      throw new Error("Your workspace could not be loaded.");
     workspace.patientsTotal = result.total;
     workspace.patients = result.rows.map((p) => ({
       id: p.id,
@@ -219,18 +222,37 @@ export async function loadPortal(
   }
 
   if (clinical || staff) {
-    const result = await readPortalRecords((from, to) =>
-      db
-        .from("appointments")
-        .select(
-          "id, starts_at, appointment_type, status, location, patient_id, practitioner_id, department_id, queue_token, queue_date",
-          { count: "exact" },
-        )
-        .eq("organization_id", org)
-        .order("starts_at", { ascending: false })
-        .order("id")
-        .range(from, to),
-    );
+    // RLS remains the authorization boundary. Independently constrain clinical
+    // snapshots so an overly broad read cannot expose another person's visits.
+    const scope =
+      role === "patient"
+        ? { column: "patient_id" as const, ids: workspace.patients.map((p) => p.id) }
+        : role === "doctor"
+          ? { column: "practitioner_id" as const, ids: workspace.ownPractitionerIds ?? [] }
+          : null;
+    const scopeIds = new Set(scope?.ids ?? []);
+    const result =
+      scope && !scope.ids.length
+        ? { rows: [], total: 0 }
+        : await readPortalRecords((from, to) => {
+            let query = db
+              .from("appointments")
+              .select(
+                "id, starts_at, appointment_type, status, location, patient_id, practitioner_id, department_id, queue_token, queue_date",
+                { count: "exact" },
+              )
+              .eq("organization_id", org);
+            if (scope) query = query.in(scope.column, scope.ids);
+            return query.order("starts_at", { ascending: false }).order("id").range(from, to);
+          });
+    if (scope && result.rows.some((a) => !scopeIds.has(a[scope.column])))
+      throw new Error("Your workspace could not be loaded.");
+    if (role === "doctor") {
+      const assigned = new Set(result.rows.map((a) => a.patient_id));
+      workspace.patients = workspace.patients.filter((p) => assigned.has(p.id));
+      // The list is restricted to assignments actually present in this bounded snapshot.
+      workspace.patientsTotal = workspace.patients.length;
+    }
     workspace.appointmentsTotal = result.total;
     const patients = new Map(workspace.patients.map((p) => [p.id, p]));
     const practitionerNames = new Map(workspace.practitioners.map((p) => [p.id, p.name]));

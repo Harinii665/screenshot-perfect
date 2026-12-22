@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readBoundedBody, RequestBodyTooLarge } from "./bounded-request.server";
 import { recordFacts, validateHighlights } from "./clinical";
 
 let started = 0;
@@ -15,8 +16,12 @@ export async function clinicalSummaryRequest(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return reply({}, 400);
   if (Number(request.headers.get("content-length")) > 512) return reply({}, 413);
-  const raw = await request.text().catch(() => "");
-  if (raw.length > 512) return reply({}, 413);
+  let raw: string;
+  try {
+    raw = new TextDecoder().decode(await readBoundedBody(request, 512));
+  } catch (error) {
+    return reply({}, error instanceof RequestBodyTooLarge ? 413 : 400);
+  }
   const input = z
     .object({ patientId: z.string().regex(/^PT-\d{5}$/) })
     .strict()

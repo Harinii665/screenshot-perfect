@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { authorizedPortalRole } from "./portal-access.server";
+import { readPortalRecords } from "./portal-records.server";
 import {
   clinicalDraftSchema,
   clinicalNoteKeySchema,
@@ -157,12 +158,30 @@ export async function loadPublishedVisitSummaries(
 ): Promise<ActionResult<{ summaries: PublishedVisitSummary[] }>> {
   if (!z.uuid().safeParse(organizationId).success) return invalid;
   if ((await authorizedPortalRole(db, userId, organizationId)) !== "patient") return denied;
+  let ownIds: Set<string>;
+  try {
+    const linked = await readPortalRecords((from, to) =>
+      db
+        .from("patients")
+        .select("id, profile_id", { count: "exact" })
+        .eq("organization_id", organizationId)
+        .eq("profile_id", userId)
+        .order("id")
+        .range(from, to),
+    );
+    if (linked.rows.length !== linked.total || linked.rows.some((r) => r.profile_id !== userId))
+      return failed();
+    ownIds = new Set(linked.rows.map((r) => r.id));
+  } catch {
+    return failed();
+  }
+  if (!ownIds.size) return { ok: true, summaries: [] };
   const { data, error } = await db.rpc("list_published_visit_summaries", {
     p_organization_id: organizationId,
   });
   if (error) return failed(error.code);
   const parsed = summaryRows.safeParse(data);
-  if (!parsed.success) return failed();
+  if (!parsed.success || parsed.data.some((r) => !ownIds.has(r.patient_id))) return failed();
   // Explicit allow-list; even an unexpected extra field from a backend response
   // cannot be forwarded to the patient.
   return {

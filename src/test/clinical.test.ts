@@ -110,3 +110,9 @@ it("publishes only completed visits with separate nonempty reviewed summary and 
     saveVisitNote(initialAppointments, notes, "APT-30090", "changed", "changed", false),
   ).toBeNull();
 });
+it("bounds actual UTF-8 request bytes even if content-length is missing", async () => {
+  const r = await send({ patientId: "PT-20481", extra: "అ".repeat(180) });
+  expect(r.status).toBe(413);
+  expect(r.headers.get("cache-control")).toBe("no-store");
+  expect(mock).not.toHaveBeenCalled();
+});

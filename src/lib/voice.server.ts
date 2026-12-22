@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readBoundedBody, RequestBodyTooLarge } from "./bounded-request.server";
 
 const locale = z.enum(["te-IN", "hi-IN", "en-IN"]);
 const intent = z.enum(["hours", "staff", "booking", "callback", "unknown"]);
@@ -45,7 +46,8 @@ export async function voiceRequest(req: Request) {
       const lang = locale.safeParse(req.headers.get("x-language"));
       if (!lang.success || !["audio/webm", "audio/mp4", "audio/ogg"].includes(type))
         return result({}, 400);
-      const audio = await req.blob();
+      const bytes = await readBoundedBody(req, 900000);
+      const audio = new Blob([bytes.buffer], { type });
       if (!audio.size || audio.size > 900000) return result({}, 413);
       const form = new FormData();
       form.append("file", audio, "call." + type.slice(6));
@@ -55,7 +57,14 @@ export async function voiceRequest(req: Request) {
       const data = await provider("https://api.sarvam.ai/speech-to-text", headers, form);
       return result({ text: z.string().trim().min(1).max(300).parse(data.transcript) });
     }
-    const body = schema.safeParse(await req.json().catch(() => null));
+    const bytes = await readBoundedBody(req, 5000);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      return result({}, 400);
+    }
+    const body = schema.safeParse(raw);
     if (!body.success) return result({}, 400);
     const input = body.data;
     if (input.action === "check") return result({ ok: true });
@@ -94,7 +103,7 @@ export async function voiceRequest(req: Request) {
       }),
     );
     return result({ intent: intent.parse(JSON.parse(data.choices[0].message.content).intent) });
-  } catch {
-    return result({}, 502);
+  } catch (error) {
+    return result({}, error instanceof RequestBodyTooLarge ? 413 : 502);
   }
 }
