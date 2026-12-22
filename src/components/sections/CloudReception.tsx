@@ -24,6 +24,8 @@ export function CloudReception({
   bookingActive,
   onBookingTurn,
   allowAIUnderstanding = true,
+  extendedSpeechTurn = false,
+  canChooseNewPatient = false,
 }: {
   language: Language;
   languages: Language[];
@@ -31,6 +33,8 @@ export function CloudReception({
   bookingActive?: boolean;
   onBookingTurn?: BookingTurnHandler;
   allowAIUnderstanding?: boolean;
+  extendedSpeechTurn?: boolean;
+  canChooseNewPatient?: boolean;
 }) {
   const { audio, update, active } = useReception();
   const [lang, setLang] = useState(language);
@@ -247,7 +251,7 @@ export function CloudReception({
       };
       rec.start();
       setRecording(true);
-      let turn = startSpeechTurn(performance.now(), lang);
+      let turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn);
       timer = window.setInterval(() => {
         if (!rec || rec.state !== "recording") return;
         analyser.getFloatTimeDomainData(samples);
@@ -349,6 +353,16 @@ export function CloudReception({
             ))}
           </select>
           <div className="flex flex-wrap gap-2">
+            {canChooseNewPatient && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={locked || handsFree}
+                onClick={() => void send("new patient")}
+              >
+                Register new patient
+              </Button>
+            )}
             <Button
               size="sm"
               variant={handsFree ? "outline" : "default"}

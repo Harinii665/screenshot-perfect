@@ -50,6 +50,7 @@ import type { PortalWorkspace } from "@/lib/portal-types";
 import {
   advanceBooking,
   bookingPrompt,
+  startBooking,
   bookingIdentityStep,
   type BookingState,
   type BookingTurnHandler,
@@ -310,7 +311,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
     if (!current) {
       // Do not start a second booking for the same call.
       if (active.bookingId || active.bookingUncertain) return true;
-      changeBooking({ step: "name" });
+      changeBooking(startBooking(text, w));
       addTurn(bookingPrompt(language), false);
       return true;
     }
@@ -567,6 +568,13 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
               !!bookingState && !["done", "staff", "uncertain"].includes(bookingState.step)
             }
             onBookingTurn={onBookingTurn}
+            extendedSpeechTurn={
+              !!bookingState &&
+              ["phone", "birth", "newPhone", "newBirth"].includes(bookingState.step)
+            }
+            canChooseNewPatient={
+              !!bookingState && ["name", "phone", "birth"].includes(bookingState.step)
+            }
             allowAIUnderstanding={!bookingState && !active.bookingRequested}
           />
         )}

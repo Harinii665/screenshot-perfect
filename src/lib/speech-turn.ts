@@ -11,21 +11,37 @@ export interface SpeechTurn {
   lastVoice: number;
   heard: boolean;
   indic: boolean;
+  extended: boolean;
 }
-export function startSpeechTurn(now: number, language: "English" | "Telugu" | "Hindi" = "English"): SpeechTurn {
-  return { started: now, voicedFrames: 0, lastVoice: now, heard: false, indic: language !== "English" };
+export function startSpeechTurn(
+  now: number,
+  language: "English" | "Telugu" | "Hindi" = "English",
+  extended = false,
+): SpeechTurn {
+  return {
+    started: now,
+    voicedFrames: 0,
+    lastVoice: now,
+    heard: false,
+    indic: language !== "English",
+    extended,
+  };
 }
 export function advanceSpeechTurn(state: SpeechTurn, rms: number, now: number) {
   // A lower continuation threshold keeps quiet syllables and breath pauses intact.
-  const voice = rms >= (state.indic ? (state.heard ? 0.005 : 0.009) : 0.015);
+  const voice = rms >= (state.indic ? (state.heard ? 0.005 : 0.009) : state.heard ? 0.009 : 0.015);
   const frames = voice ? state.voicedFrames + 1 : 0;
   const heard = state.heard || frames >= 3;
   const lastVoice = voice ? now : state.lastVoice;
   const next = { ...state, voicedFrames: frames, heard, lastVoice };
   const decision: "listen" | "idle" | "send" =
-    heard && (now - lastVoice >= (state.indic ? INDIC_SILENCE_MS : SILENCE_MS) || now - state.started >= MAX_TURN_MS)
+    heard &&
+    (now - lastVoice >= (state.extended ? 2000 : state.indic ? INDIC_SILENCE_MS : SILENCE_MS) ||
+      now - state.started >= (state.extended ? 20000 : MAX_TURN_MS))
       ? "send"
-      : !heard && now - state.started >= (state.indic ? INDIC_INITIAL_WAIT_MS : INITIAL_WAIT_MS)
+      : !heard &&
+          now - state.started >=
+            (state.extended ? 12000 : state.indic ? INDIC_INITIAL_WAIT_MS : INITIAL_WAIT_MS)
         ? "idle"
         : "listen";
   return { next, decision };

@@ -40,7 +40,9 @@ export type BookingTurnHandler = (
   signal?: AbortSignal,
 ) => Promise<boolean>;
 type Doctor = Pick<PortalWorkspace["practitioners"][number], "id" | "name">;
-type State =
+type TimePreference = "morning" | "afternoon" | "evening";
+type BookingPreference = { date?: string; period?: TimePreference };
+type State = (
   | { step: "name"; attempts?: number }
   | { step: "phone"; name: string; attempts?: number }
   | { step: "birth"; name: string; phone: string; attempts?: number }
@@ -60,7 +62,8 @@ type State =
       offset: number;
     }
   | { step: "confirm"; patientId: string; doctor: Doctor; date: string; slot: CandidateSlot }
-  | { step: "staff" | "done" | "uncertain" };
+  | { step: "staff" | "done" | "uncertain" }
+) & { preference?: BookingPreference };
 export type BookingState = State;
 type Reply = {
   state: State;
@@ -102,6 +105,16 @@ const messages = {
     "Say or type the new patient's phone number. Include the country code for international numbers.",
     "కొత్త రోగి ఫోన్ నంబర్ చెప్పండి లేదా టైప్ చేయండి.",
     "नए मरीज का फोन नंबर बोलें या लिखें।",
+  ],
+  phoneRetry: [
+    "I couldn't recognise a complete phone number. Say the digits individually in one turn, or type a 10-digit Indian number or an international number starting with plus and its country code. For a new patient, say new patient.",
+    "పూర్తి ఫోన్ నంబర్ గుర్తించలేకపోయాను. అంకెలను ఒక్కొక్కటిగా ఒకేసారి చెప్పండి లేదా పూర్తి నంబర్ టైప్ చేయండి. కొత్త రోగి అయితే కొత్త రోగి అని చెప్పండి.",
+    "पूरा फोन नंबर समझ नहीं आया। सभी अंक एक साथ अलग-अलग बोलें या पूरा नंबर देश कोड के साथ लिखें। नए मरीज के लिए नया मरीज बोलें।",
+  ],
+  newPhoneRetry: [
+    "I couldn't recognise a complete phone number. Say the digits individually in one turn, or type a 10-digit Indian number or an international number starting with plus and its country code.",
+    "పూర్తి ఫోన్ నంబర్ గుర్తించలేకపోయాను. అంకెలను ఒక్కొక్కటిగా ఒకేసారి చెప్పండి లేదా పూర్తి నంబర్ టైప్ చేయండి.",
+    "पूरा फोन नंबर समझ नहीं आया। सभी अंक एक साथ अलग-अलग बोलें या पूरा नंबर देश कोड के साथ लिखें।",
   ],
   newConfirm: [
     "Review the registration details shown on screen. Say confirm to register, or no to enter them again. No record has been created yet.",
@@ -225,13 +238,141 @@ const newPatient = [
   "i am a first time patient",
   "i'm a new patient",
   "i am new",
+  "new patients",
+  "i am a new patient here",
+  "i m a new patient",
+  "i m new patient",
+  "i have not registered before",
+  "i haven t registered before",
+  "first time patient",
+  "first visit",
+  "this is my first visit",
+  "i am new to this hospital",
+  "naya mareez",
+  "naya patient",
+  "main naya patient hoon",
+  "main nayi patient hoon",
+  "kotha rogi",
+  "kotta rogi",
+  "nenu kotha patient",
+  "nenu kotta patient",
   "కొత్త రోగి",
   "నేను కొత్త రోగిని",
+  "కొత్త పేషెంట్",
+  "నేను కొత్త పేషెంట్",
+  "నేను కొత్త పేషెంట్‌ని",
   "नया मरीज",
   "नया मरीज़",
   "मैं नया मरीज हूँ",
   "मैं नया मरीज हूं",
+  "नई मरीज",
+  "नया पेशेंट",
+  "नई पेशेंट",
+  "मैं नई मरीज हूँ",
+  "मैं नई मरीज हूं",
+  "मैं नया पेशेंट हूँ",
 ];
+function commandText(text: string) {
+  return normalized(text)
+    .replace(/[\u200c\u200d]/gu, "")
+    .replace(/\p{P}+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+const newPatientCommands = new Set(newPatient.map(commandText));
+function isNewPatient(text: string) {
+  const clean = commandText(text)
+    .replace(/^(?:(?:yes|okay|ok|uh|um|well|please) )+/u, "")
+    .replace(/(?: please| here)$/u, "");
+  return newPatientCommands.has(clean) || /^(new patient)(?: \1)+$/u.test(clean);
+}
+
+const dayTerms = {
+  today: ["today", "ఈరోజు", "ఈ రోజు", "आज"],
+  tomorrow: ["tomorrow", "రేపు", "कल"],
+};
+const periodTerms = {
+  morning: ["morning", "ఉదయం", "పొద్దున", "सुबह"],
+  afternoon: ["afternoon", "మధ్యాహ్నం", "दोपहर"],
+  evening: ["evening", "సాయంత్రం", "शाम"],
+} satisfies Record<TimePreference, string[]>;
+function hasPhrase(text: string, phrase: string) {
+  return (" " + text + " ").includes(" " + phrase + " ");
+}
+function hasAny(text: string, phrases: readonly string[]) {
+  return phrases.some((phrase) => hasPhrase(text, phrase));
+}
+function preferenceFrom(text: string, today: string): BookingPreference {
+  const clean = commandText(text);
+  // Ambiguous alternatives and negations must be clarified, not silently selected.
+  if (
+    hasAny(clean, [
+      "not",
+      "don t",
+      "never",
+      "no",
+      "or",
+      "instead",
+      "but",
+      "after",
+      "before",
+      "next",
+      "nahi",
+      "नहीं",
+      "या",
+      "కాదు",
+      "లేదా",
+    ])
+  )
+    return {};
+  const days = (Object.keys(dayTerms) as (keyof typeof dayTerms)[]).filter((day) =>
+    hasAny(clean, dayTerms[day]),
+  );
+  const periods = (Object.keys(periodTerms) as TimePreference[]).filter((period) =>
+    hasAny(clean, periodTerms[period]),
+  );
+  if (days.length > 1 || periods.length > 1) return {};
+  const date =
+    days[0] === "today" ? today : days[0] === "tomorrow" ? calendarDayPlus(today, 1) : undefined;
+  return { ...(date ? { date } : {}), ...(periods[0] ? { period: periods[0] } : {}) };
+}
+export function startBooking(text: string, w: PortalWorkspace, now = new Date()): BookingState {
+  const today = w.clinic && clinicDate(now, w.clinic.timezone);
+  const preference = today ? preferenceFrom(text, today) : {};
+  return { step: "name", ...(Object.keys(preference).length ? { preference } : {}) };
+}
+function periodLabel(period: TimePreference, lang: Language) {
+  return periodTerms[period][
+    lang === "English" ? 0 : lang === "Hindi" ? periodTerms[period].length - 1 : 1
+  ];
+}
+function datePrompt(preference: BookingPreference | undefined, lang: Language) {
+  if (!preference?.date && !preference?.period) return msg("date", lang);
+  const detail = [preference.date, preference.period && periodLabel(preference.period, lang)]
+    .filter(Boolean)
+    .join(" · ");
+  if (!preference.date) return detail + ". " + msg("date", lang);
+  return (
+    detail +
+    ". " +
+    {
+      English:
+        "You requested this date. Say yes to check times, or give a different date. Say any time to remove the time-of-day preference.",
+      Telugu:
+        "ఈ తేదీని కోరారు. సమయాలు చూడటానికి అవును చెప్పండి లేదా మరో తేదీ చెప్పండి. ఏ సమయమైనా అని చెప్పి సమయ ప్రాధాన్యతను తొలగించండి.",
+      Hindi:
+        "आपने यह तारीख मांगी थी। समय देखने के लिए हाँ बोलें या दूसरी तारीख बताएं। किसी भी समय बोलकर समय की पसंद हटाएं।",
+    }[lang]
+  );
+}
+function inPeriod(slot: CandidateSlot, period: TimePreference) {
+  const hour = Number(slot.label.slice(0, 2));
+  return period === "morning"
+    ? hour < 12
+    : period === "afternoon"
+      ? hour >= 12 && hour < 17
+      : hour >= 17;
+}
 function isYes(value: string) {
   const clean = value
     .replace(/[.,!।]+/gu, " ")
@@ -292,14 +433,22 @@ export async function advanceBooking(
   now = new Date(),
 ): Promise<Reply> {
   const value = normalized(text);
-  const reply = (state: State, message: string): Reply => ({ state, message });
+  const reply = (next: State, message: string): Reply => ({
+    state:
+      state.preference &&
+      !next.preference &&
+      !["done", "staff", "uncertain", "registrationUncertain"].includes(next.step)
+        ? { ...next, preference: state.preference }
+        : next,
+    message,
+  });
   const staff = () => reply({ step: "staff" }, msg("staff", lang));
   if (state.step === "done") return reply(state, msg("booked", lang));
   if (state.step === "uncertain") return reply(state, msg("uncertain", lang));
   if (state.step === "registrationUncertain")
     return reply(state, msg("registrationUncertain", lang));
   if (state.step === "staff" || !w.clinic) return staff();
-  if (["name", "phone", "birth"].includes(state.step) && newPatient.includes(value))
+  if (["name", "phone", "birth"].includes(state.step) && isNewPatient(text))
     return reply({ step: "newName" }, msg("newName", lang));
   const today = clinicDate(now, w.clinic.timezone);
   if (!today) return staff();
@@ -309,7 +458,13 @@ export async function advanceBooking(
   const chooseDoctor = (patientId: string, registered?: Reply["registeredPatient"]): Reply => {
     if (!doctors.length)
       return { ...staff(), ...(registered ? { registeredPatient: registered } : {}) };
-    const next = { step: "doctor", patientId, doctors, offset: 0 } as const;
+    const next = {
+      step: "doctor",
+      patientId,
+      doctors,
+      offset: 0,
+      ...(state.preference ? { preference: state.preference } : {}),
+    } as const;
     return {
       state: next,
       message: (registered ? msg("registered", lang) + " " : "") + doctorPrompt(next, lang),
@@ -339,6 +494,7 @@ export async function advanceBooking(
       );
     }
     case "newName": {
+      if (isNewPatient(text)) return reply(state, msg("newName", lang));
       const nameInput = inputName();
       if (!nameInput.success) return reply(state, msg("newName", lang));
       const name = nameInput.data;
@@ -348,7 +504,7 @@ export async function advanceBooking(
       const phone = parseSpokenPhone(text);
       return phone
         ? reply({ step: "newBirth", name: state.name, phone }, msg("birth", lang))
-        : reply(state, msg("newPhone", lang));
+        : reply(state, msg("newPhoneRetry", lang));
     }
     case "newBirth": {
       const birthDate = parseBookingDate(text);
@@ -391,7 +547,7 @@ export async function advanceBooking(
             { step: "birth", name: state.name, phone, attempts: state.attempts ?? 0 },
             msg("birth", lang),
           )
-        : reply(state, msg("phone", lang));
+        : reply(state, msg("phoneRetry", lang));
     }
     case "birth": {
       const birthDate = parseBookingDate(text);
@@ -432,17 +588,30 @@ export async function advanceBooking(
             ? named[0]
             : undefined;
       return doctor
-        ? reply({ step: "date", patientId: state.patientId, doctor }, msg("date", lang))
+        ? reply(
+            { step: "date", patientId: state.patientId, doctor },
+            datePrompt(state.preference, lang),
+          )
         : reply(state, doctorPrompt(state, lang));
     }
     case "date": {
-      const date = ["today", "ఈరోజు", "ఈ రోజు", "आज"].includes(value)
-        ? today
-        : ["tomorrow", "రేపు", "कल"].includes(value)
-          ? calendarDayPlus(today, 1)
-          : parseBookingDate(text);
+      const fresh = preferenceFrom(text, today);
+      const anyTime = ["any time", "anytime", "ఏ సమయమైనా", "किसी भी समय"].includes(
+        commandText(text),
+      );
+      const date =
+        fresh.date ||
+        parseBookingDate(text) ||
+        (isYes(value) || anyTime || fresh.period ? state.preference?.date : undefined);
+      const period = anyTime ? undefined : (fresh.period ?? state.preference?.period);
+      if (!date && (anyTime || fresh.period)) {
+        const preference = period ? { period } : {};
+        return reply({ ...state, preference }, datePrompt(preference, lang));
+      }
       if (!date || date < today || date > calendarDayPlus(today, 365))
-        return reply(state, msg("date", lang));
+        return reply(state, datePrompt(state.preference, lang));
+      const preference = { date, ...(period ? { period } : {}) };
+      const proposed = { ...state, preference };
       try {
         const result = await services.availability({
           organizationId: w.organization.id,
@@ -450,12 +619,24 @@ export async function advanceBooking(
           practitionerId: state.doctor.id,
           month: date.slice(0, 7),
         });
-        if (!result.ok) return reply(state, msg("retry", lang));
-        const slots =
+        if (!result.ok)
+          return reply(proposed, msg("retry", lang) + " " + datePrompt(preference, lang));
+        const available =
           result.days
             .find((d) => d.date === date)
             ?.slots.filter((s) => s.available && Date.parse(s.startsAt) > now.getTime()) ?? [];
-        if (!slots.length) return reply(state, msg("unavailable", lang));
+        const slots = period ? available.filter((s) => inPeriod(s, period)) : available;
+        if (!slots.length) {
+          const unavailable =
+            available.length && period
+              ? {
+                  English: "No available times match your preferred time of day.",
+                  Telugu: "మీరు కోరిన సమయానికి ఖాళీలు లేవు.",
+                  Hindi: "आपके पसंदीदा समय में कोई स्लॉट उपलब्ध नहीं है।",
+                }[lang]
+              : msg("unavailable", lang);
+          return reply(proposed, unavailable + " " + datePrompt(preference, lang));
+        }
         const next = {
           step: "slot",
           patientId: state.patientId,
@@ -463,13 +644,40 @@ export async function advanceBooking(
           date,
           slots,
           offset: 0,
+          preference,
         } as const;
-        return reply(next, slotPrompt(next, lang));
+        return reply(
+          next,
+          (state.preference || fresh.period
+            ? date + " · " + (period ? periodLabel(period, lang) + ". " : "")
+            : "") + slotPrompt(next, lang),
+        );
       } catch {
-        return reply(state, msg("retry", lang));
+        return reply(proposed, msg("retry", lang) + " " + datePrompt(preference, lang));
       }
     }
     case "slot": {
+      const fresh = preferenceFrom(text, today);
+      if (
+        fresh.date ||
+        fresh.period ||
+        parseBookingDate(text) ||
+        ["any time", "anytime", "ఏ సమయమైనా", "किसी भी समय"].includes(commandText(text))
+      ) {
+        return advanceBooking(
+          {
+            step: "date",
+            patientId: state.patientId,
+            doctor: state.doctor,
+            preference: { date: state.date, ...state.preference },
+          },
+          text,
+          lang,
+          w,
+          services,
+          now,
+        );
+      }
       if (more.includes(value)) {
         const next = {
           ...state,

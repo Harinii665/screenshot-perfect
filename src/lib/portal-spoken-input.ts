@@ -8,7 +8,7 @@ export function digits(text: string) {
 }
 
 const digitWords = [
-  ["zero", "oh", "o", "शून्य", "जीरो", "ज़ीरो", "సున్నా", "జీరో"],
+  ["zero", "oh", "o", "nought", "शून्य", "जीरो", "ज़ीरो", "सिफर", "సున్నా", "జీరో"],
   ["one", "एक", "ఒకటి"],
   ["two", "दो", "రెండు"],
   ["three", "तीन", "మూడు"],
@@ -25,10 +25,11 @@ const wordIndex = new Map(
 
 export function parseSpokenPhone(text: string) {
   const clean = digits(text.normalize("NFKC"))
+    .replace(/[\u200c\u200d]/gu, "")
     .toLowerCase()
     .trim()
     .replace(
-      /^(?:my (?:registered )?(?:phone|mobile) number is|(?:phone|mobile) number is|मेरा फोन नंबर है|నా ఫోన్ నంబర్)\s*[:,-]?\s*/u,
+      /^(?:(?:my |the )?(?:registered )?(?:phone|mobile|contact) number(?: is)?|मेरा (?:फोन|मोबाइल) नंबर(?: है)?|నా (?:ఫోన్|మొబైల్) నంబర్)\s*[:,-]?\s*/u,
       "",
     )
     .replace(/[.!?।]+$/u, "")
@@ -37,7 +38,7 @@ export function parseSpokenPhone(text: string) {
   if (direct) return direct;
   const tokens = clean
     .replace(/^[+]/u, "plus ")
-    .replace(/[(),.\s-]+/gu, " ")
+    .replace(/[(),.\s–—-]+/gu, " ")
     .trim()
     .split(" ");
   let result = "";

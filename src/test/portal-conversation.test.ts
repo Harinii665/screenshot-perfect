@@ -2,6 +2,7 @@ import { parseSpokenPhone } from "@/lib/portal-spoken-input";
 import { describe, expect, it, vi } from "vitest";
 import {
   advanceBooking,
+  startBooking,
   parseBookingDate,
   type BookingServices,
   type BookingState,
@@ -258,4 +259,165 @@ it("collects a registered name before phone and DOB and sends all three together
     phone: "+12025550101",
     birthDate: "2000-08-12",
   });
+});
+
+it.each([
+  "New patient, please!",
+  "Okay, new patient.",
+  "New patient. New patient.",
+  "I’m a new patient.",
+  "I haven't registered before",
+  "नई मरीज",
+  "नया पेशेंट",
+  "కొత్త పేషెంట్",
+  "kotha rogi",
+])("recognises spoken new-patient variants at every existing-identity step: %s", async (text) => {
+  const api = services();
+  const states: BookingState[] = [
+    { step: "name" },
+    { step: "phone", name: "Arjun Test" },
+    { step: "birth", name: "Arjun Test", phone: "+12025550101" },
+  ];
+  for (const state of states)
+    expect((await advanceBooking(state, text, "English", w, api, now)).state.step).toBe("newName");
+  expect(api.register).not.toHaveBeenCalled();
+  expect(api.identify).not.toHaveBeenCalled();
+});
+
+it("does not treat negated or ambiguous phrases as new registration", async () => {
+  const api = services();
+  const state: BookingState = { step: "phone", name: "Arjun Test" };
+  for (const text of ["not a new patient", "new patient or existing patient", "no, new patient"]) {
+    const retry = await advanceBooking(state, text, "English", w, api, now);
+    expect(retry.state).toEqual(state);
+    expect(retry.message).toContain("couldn't recognise a complete phone number");
+  }
+  expect(api.register).not.toHaveBeenCalled();
+});
+
+it("accepts a labelled spoken number with typographic pauses, but keeps validation strict", () => {
+  expect(
+    parseSpokenPhone("My contact number: plus one two zero two — triple five zero one zero one."),
+  ).toBe("+12025550101");
+  expect(parseSpokenPhone("Phone number: 12025550101")).toBe("+12025550101");
+  expect(parseSpokenPhone("0005550128")).toBe("");
+  expect(parseSpokenPhone("one two three")).toBe("");
+  expect(parseSpokenPhone("phone number: one two three or four five six")).toBe("");
+});
+
+it("remembers tomorrow morning through new registration and requires booking confirmation", async () => {
+  const api = services();
+  let state = startBooking("Could you arrange an appointment for me tomorrow morning?", w, now);
+  expect(state.preference).toEqual({ date: "2026-12-22", period: "morning" });
+  for (const text of [
+    "New patient, please",
+    "Priya Test",
+    "+12025550101",
+    "12 August 2000",
+    "confirm",
+    "1",
+  ])
+    state = (await advanceBooking(state, text, "English", w, api, now)).state;
+  expect(state).toMatchObject({
+    step: "date",
+    preference: { date: "2026-12-22", period: "morning" },
+  });
+  const next = await advanceBooking(state, "yes", "English", w, api, now);
+  expect(next.state).toMatchObject({ step: "slot", date: "2026-12-22", slots: [slot] });
+  expect(next.message).toContain("2026-12-22");
+  expect(next.message).toContain("morning");
+  expect(api.book).not.toHaveBeenCalled();
+  const confirm = await advanceBooking(next.state, "1", "English", w, api, now);
+  expect(confirm.state.step).toBe("confirm");
+  expect(api.book).not.toHaveBeenCalled();
+  expect((await advanceBooking(confirm.state, "yes", "English", w, api, now)).bookedId).toBe(
+    "appt1",
+  );
+});
+
+it("does not silently offer afternoon when morning is requested; any time explicitly removes the preference", async () => {
+  const api = services();
+  vi.mocked(api.availability).mockResolvedValue({
+    ok: true,
+    month: "2026-12",
+    durationMinutes: 30,
+    days: [
+      {
+        date: "2026-12-22",
+        state: "available",
+        slots: [{ label: "14:00", startsAt: "2026-12-22T08:30:00.000Z", available: true }],
+      },
+    ],
+  });
+  const state: BookingState = {
+    step: "date",
+    patientId: "patient1",
+    doctor,
+    preference: { date: "2026-12-22", period: "morning" },
+  };
+  const noMorning = await advanceBooking(state, "yes", "English", w, api, now);
+  expect(noMorning.state.step).toBe("date");
+  expect(noMorning.message).toContain("No available times match");
+  const alternative = await advanceBooking(noMorning.state, "any time", "English", w, api, now);
+  expect(alternative.state).toMatchObject({
+    step: "slot",
+    date: "2026-12-22",
+    slots: [{ label: "14:00" }],
+  });
+  expect(alternative.state.preference?.period).toBeUndefined();
+  expect(api.book).not.toHaveBeenCalled();
+});
+
+it("can change the date at slot selection without confirming or writing", async () => {
+  const api = services();
+  const current: BookingState = {
+    step: "slot",
+    patientId: "patient1",
+    doctor,
+    date: "2026-12-22",
+    slots: [slot],
+    offset: 0,
+    preference: { date: "2026-12-22", period: "morning" },
+  };
+  const changed = await advanceBooking(current, "today", "English", w, api, now);
+  expect(changed.state).toMatchObject({
+    step: "date",
+    preference: { date: "2026-12-21", period: "morning" },
+  });
+  expect(api.book).not.toHaveBeenCalled();
+});
+it.each([
+  ["कल सुबह अपॉइंटमेंट चाहिए", "morning"],
+  ["రేపు మధ్యాహ్నం అపాయింట్‌మెంట్ కావాలి", "afternoon"],
+])("detects explicit multilingual date preferences: %s", (text, period) => {
+  expect(startBooking(text, w, now).preference).toEqual({ date: "2026-12-22", period });
+});
+it("does not guess a date or time from alternatives or negated requests", () => {
+  for (const text of [
+    "tomorrow or today",
+    "not tomorrow morning",
+    "the day after tomorrow",
+    "morning or afternoon",
+  ])
+    expect(startBooking(text, w, now).preference).toBeUndefined();
+});
+
+it("does not treat a repeated new patient command as a patient's name", async () => {
+  const api = services();
+  const state: BookingState = { step: "newName" };
+  expect((await advanceBooking(state, "new patient", "English", w, api, now)).state).toEqual(state);
+  expect(api.register).not.toHaveBeenCalled();
+});
+
+it("can clear a morning preference before any date has been selected", async () => {
+  const api = services();
+  const state: BookingState = {
+    step: "date",
+    patientId: "patient1",
+    doctor,
+    preference: { period: "morning" },
+  };
+  const next = await advanceBooking(state, "any time", "English", w, api, now);
+  expect(next.state.preference?.period).toBeUndefined();
+  expect(api.availability).not.toHaveBeenCalled();
 });

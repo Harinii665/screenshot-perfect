@@ -365,6 +365,15 @@ it("routes an AI-inferred booking into the existing confirmation workflow withou
     isBookable: true,
     durationMinutes: 30,
   };
+  const date = calendarDayPlus(clinicDate(new Date(), "Asia/Kolkata"), 1);
+  const startsAt = clinicInstant(date, "10:00", "Asia/Kolkata")!.toISOString();
+  vi.mocked(matchPortalBookingPatient).mockResolvedValue({ ok: true, patientId });
+  vi.mocked(getPortalAvailability).mockResolvedValue({
+    ok: true,
+    month: date.slice(0, 7),
+    durationMinutes: 30,
+    days: [{ date, state: "available", slots: [{ label: "10:00", startsAt, available: true }] }],
+  });
   render(
     <PortalCallCentre workspace={{ ...workspace, practitioners: [doctor] }} refresh={vi.fn()} />,
   );
@@ -378,11 +387,22 @@ it("routes an AI-inferred booking into the existing confirmation workflow withou
     await waitFor(() => expect(screen.getByLabelText("Type a request instead")).not.toBeDisabled());
   }
   await send(
-    "Could you fit me in for a fresh visit?",
+    "Could you fit me in for a fresh visit tomorrow morning?",
     /Please say or type the patient.s registered full name/,
   );
   await send("Arjun Test", /Please say or type the registered phone number/);
   await send("+12025550101", /Now give the date of birth/);
+  await send("12 August 2000", /Choose a doctor by number/);
+  await send("1", /You requested this date/);
+  expect(screen.getByText(new RegExp(date + " · morning"))).toBeInTheDocument();
+  await send("yes", /Choose a listed time/);
+  expect(getPortalAvailability).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      patientId,
+      practitionerId: doctor.id,
+      month: date.slice(0, 7),
+    }),
+  });
   expect(understandPortalReception).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(vi.mocked(understandPortalReception).mock.calls)).not.toContain(
     "Arjun Test",
