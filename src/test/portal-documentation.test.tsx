@@ -5,6 +5,8 @@ import {
   PortalPublishedVisitSummaries,
 } from "@/components/sections/PortalClinicalDocumentation";
 import type { ClinicalDocumentationService, ClinicalNote } from "@/lib/portal-documentation";
+import { PortalPatientSummaries } from "@/components/sections/PortalPatientSummaries";
+import { signedInWorkspace } from "@/lib/portal-navigation";
 import type { PortalWorkspace } from "@/lib/portal-types";
 
 afterEach(cleanup);
@@ -149,4 +151,37 @@ it("fails closed on an unconfirmed save", async () => {
   );
   expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
   expect(api.publish).not.toHaveBeenCalled();
+});
+
+it("does not show the private documentation route outside the doctor role", () => {
+  for (const role of ["patient", "operations_staff", "administrator", "management"] as const) {
+    expect(
+      signedInWorkspace(role, "Test", "Test").nav.some((n) => n.slug === "documentation"),
+    ).toBe(false);
+  }
+  expect(
+    signedInWorkspace("doctor", "Test", "Test").nav.some((n) => n.slug === "documentation"),
+  ).toBe(true);
+});
+it("loads published summaries only for patients and correctly handles a retry", async () => {
+  const record = {
+    appointmentId: "visit",
+    patientId: "patient",
+    summary: saved.patientSummary,
+    followUp: saved.followUp,
+    publishedAt: "2026-12-21T05:30:00Z",
+  };
+  const load = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, error: "unavailable" })
+    .mockResolvedValueOnce({ ok: true, summaries: [record] });
+  const { rerender } = render(<PortalPatientSummaries workspace={w} load={load} />);
+  expect(load).not.toHaveBeenCalled();
+  rerender(<PortalPatientSummaries workspace={{ ...w, role: "patient" }} load={load} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load");
+  expect(screen.queryByText(saved.patientSummary)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText(saved.patientSummary)).toBeInTheDocument();
+  expect(screen.getByText(saved.followUp)).toBeInTheDocument();
+  expect(load).toHaveBeenCalledTimes(2);
 });

@@ -26,9 +26,23 @@ import { PortalRegistration } from "./PortalRegistration";
 import { PortalVisitFlow } from "./PortalVisitFlow";
 import { PortalConsultations } from "./PortalConsultations";
 import { PortalVisitHistory } from "./PortalVisitHistory";
+import { PortalClinicalDocumentation } from "./PortalClinicalDocumentation";
+import { PortalPatientSummaries } from "./PortalPatientSummaries";
+import {
+  getPortalClinicalNote,
+  savePortalClinicalNote,
+  publishPortalClinicalNote,
+} from "@/lib/portal.functions";
+import type { ClinicalDocumentationService } from "@/lib/portal-documentation";
 import { PortalPreVisitOverview } from "./PortalPreVisitOverview";
 import { PortalCallCentre, PortalCallbacks } from "./PortalCallCentre";
 import { PortalPasswordSettings } from "./PortalPasswordSettings";
+
+const clinicalDocumentationService: ClinicalDocumentationService = {
+  load: (data) => getPortalClinicalNote({ data }),
+  saveDraft: (data) => savePortalClinicalNote({ data }),
+  publish: (data) => publishPortalClinicalNote({ data }),
+};
 
 type W = PortalWorkspace;
 type Appointment = W["appointments"][number];
@@ -134,7 +148,7 @@ export function SignedInWorkspace({
             }
           />
           <PortalSection
-            key={w.organization.id + ":" + section}
+            key={data.profile.id + ":" + w.organization.id + ":" + w.role + ":" + section}
             section={section}
             w={w}
             data={data}
@@ -163,6 +177,8 @@ function sectionDescription(section: string) {
     "check-in": "Check in arriving patients and issue a saved queue token.",
     "queue-centre": "Review issued queue tokens and manage waiting patients.",
     consultations: "Review assigned arrivals, start and complete consultations.",
+    documentation:
+      "Save consultation notes and review patient-facing summaries before publication.",
     "visit-status": "Follow the saved status of your upcoming and active visits.",
     "call-centre": "Test the voice receptionist, save calls and manage callback requests.",
     enquiries: "Manage saved callback requests.",
@@ -198,8 +214,16 @@ function PortalSection({
     return <PortalAppointments workspace={w} refresh={refresh} mode="follow-ups" />;
   if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
   if (section === "pre-visit-overview") return <PortalPreVisitOverview workspace={w} />;
-  if (section === "patients" || section === "visit-history")
-    return <PortalVisitHistory workspace={w} />;
+  if (section === "patients") return <PortalVisitHistory workspace={w} />;
+  if (section === "visit-history" && w.role === "patient")
+    return (
+      <div className="space-y-4">
+        <PortalVisitHistory workspace={w} />
+        <PortalPatientSummaries workspace={w} />
+      </div>
+    );
+  if (section === "documentation" && w.role === "doctor")
+    return <PortalClinicalDocumentation workspace={w} service={clinicalDocumentationService} />;
   if (section === "digital-registration") return <PatientList w={w} />;
   if (section === "patient-directory")
     return <PortalRegistration workspace={w} refresh={refresh} />;

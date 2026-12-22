@@ -213,8 +213,9 @@ export function PortalVisitHistory({ workspace: w }: { workspace: PortalWorkspac
               </div>
             )}
             <p className="mt-4 text-xs text-muted-foreground">
-              This view shows appointment records only. Clinical notes, diagnoses and published
-              consultation summaries are not connected.
+              {doctor
+                ? "For your private consultation notes, open Documentation."
+                : "Doctor-published summaries and follow-up instructions appear below."}
             </p>
           </>
         ) : (

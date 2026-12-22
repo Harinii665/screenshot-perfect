@@ -9,6 +9,17 @@ export const clinicalDraftSchema = z
     followUp: z.string().trim().max(2000),
   })
   .strict();
+export const clinicalNoteKeySchema = z
+  .object({ organizationId: z.uuid(), appointmentId: z.uuid() })
+  .strict();
+const revision = z.iso.datetime({ offset: true });
+export const clinicalNoteWriteSchema = clinicalNoteKeySchema
+  .extend({ draft: clinicalDraftSchema, expectedUpdatedAt: revision.nullable() })
+  .strict();
+export const clinicalNotePublishSchema = clinicalNoteKeySchema
+  .extend({ expectedUpdatedAt: revision })
+  .strict();
+
 export type ClinicalDraft = z.infer<typeof clinicalDraftSchema>;
 export const emptyClinicalDraft: ClinicalDraft = {
   clinicianNote: "",
@@ -26,8 +37,8 @@ export type ClinicalNoteWrite = ClinicalNoteKey & {
   expectedUpdatedAt: string | null;
 };
 
-// Future database adapter. The server must independently enforce organisation,
-// doctor ownership, row status, immutable publication and revision checks.
+// Server adapter; the database independently enforces assignment, roles,
+// organisation, visit status, immutable publication and revision checks.
 export interface ClinicalDocumentationService {
   load: (key: ClinicalNoteKey) => Promise<ActionResult<{ note: ClinicalNote | null }>>;
   saveDraft: (input: ClinicalNoteWrite) => Promise<ActionResult<{ note: ClinicalNote }>>;

@@ -29,8 +29,7 @@ const date = (v: string, zone: string) => {
   }
 };
 
-// Prepared UI only. Do not register this section until the authenticated server
-// adapter and database policies are implemented and verified.
+// The injected authenticated adapter persists only explicitly submitted notes.
 export function PortalClinicalDocumentation({
   workspace: w,
   service,
@@ -246,7 +245,15 @@ function NoteEditor({
     }
   }
   async function publish() {
-    if (lock.current || !review || dirty || !note || !canPublishClinicalNote(visit, note)) return;
+    if (
+      lock.current ||
+      !loaded ||
+      !review ||
+      dirty ||
+      !note ||
+      !canPublishClinicalNote(visit, note)
+    )
+      return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -383,7 +390,7 @@ function NoteEditor({
               {note.followUp && <p className="text-sm whitespace-pre-wrap">{note.followUp}</p>}
               <p className="text-xs text-muted-foreground">
                 Private clinician notes are not included. Confirm only after checking the summary
-                and follow-up instructions.
+                and follow-up instructions. Publication is final in this version.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={publish}>
@@ -428,22 +435,39 @@ export function PortalPublishedVisitSummaries({
       title="Published consultation summaries"
       description="Summaries and follow-up instructions released by your care team."
     >
-      {visible.map((s) => (
-        <article key={s.appointmentId} className="space-y-2 rounded-lg border p-4 mb-3">
-          <p className="text-xs text-muted-foreground">
-            Published {date(s.publishedAt, w.clinic?.timezone ?? "UTC")}
-          </p>
-          <p className="text-sm whitespace-pre-wrap">{s.summary}</p>
-          {s.followUp && (
-            <>
-              <h3 className="text-sm font-medium">Follow-up instructions</h3>
-              <p className="text-sm whitespace-pre-wrap">{s.followUp}</p>
-            </>
-          )}
-        </article>
-      ))}
+      {visible.map((s) => {
+        const visit = w.appointments.find((a) => a.id === s.appointmentId)!;
+        const patient = w.patients.find((p) => p.id === s.patientId)!;
+        return (
+          <article key={s.appointmentId} className="space-y-2 rounded-lg border p-4 mb-3">
+            <h3 className="text-sm font-semibold">
+              {visit.type} · {patient.name}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {visit.practitionerName} · {date(visit.startsAt, w.clinic?.timezone ?? "UTC")}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Published {date(s.publishedAt, w.clinic?.timezone ?? "UTC")}
+            </p>
+            <p className="text-sm whitespace-pre-wrap">{s.summary}</p>
+            {s.followUp && (
+              <>
+                <h3 className="text-sm font-medium">Follow-up instructions</h3>
+                <p className="text-sm whitespace-pre-wrap">{s.followUp}</p>
+              </>
+            )}
+          </article>
+        );
+      })}
       {!visible.length && (
-        <p className="text-sm text-muted-foreground">No published consultation summaries.</p>
+        <p className="text-sm text-muted-foreground">
+          No published consultation summaries for the loaded visits.
+        </p>
+      )}
+      {typeof w.appointmentsTotal === "number" && w.appointmentsTotal > w.appointments.length && (
+        <p className="text-xs text-muted-foreground">
+          Only summaries associated with the loaded appointments are displayed.
+        </p>
       )}
     </SectionCard>
   );

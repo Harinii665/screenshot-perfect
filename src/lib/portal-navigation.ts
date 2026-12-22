@@ -21,7 +21,7 @@ const sections: Record<AppRole, readonly string[]> = {
     "follow-ups",
     "profile-settings",
   ],
-  doctor: ["", "schedule", "patients", "consultations", "follow-ups", "settings"],
+  doctor: ["", "schedule", "patients", "consultations", "documentation", "follow-ups", "settings"],
   operations_staff: [
     "",
     "appointments",

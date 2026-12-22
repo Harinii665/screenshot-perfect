@@ -30,6 +30,18 @@ import {
   identifyBookingPatient,
 } from "./portal-reception.server";
 
+import {
+  clinicalNoteKeySchema,
+  clinicalNoteWriteSchema,
+  clinicalNotePublishSchema,
+} from "./portal-documentation";
+import {
+  loadClinicalNote,
+  saveClinicalNoteDraft,
+  publishClinicalNote,
+  loadPublishedVisitSummaries,
+} from "./portal-documentation.server";
+
 const ROLES = ["patient", "doctor", "operations_staff", "management", "administrator"] as const;
 
 /** Every function here validates the caller's Supabase session and runs the query as that user. */
@@ -210,4 +222,32 @@ export const matchPortalBookingPatient = createServerFn({ method: "POST" })
   .inputValidator((d) => bookingIdentitySchema.parse(d))
   .handler(async ({ data, context }) =>
     identifyBookingPatient(context.supabase, context.userId, data),
+  );
+
+// Clinical content is requested only from the authorized, dedicated endpoints,
+// never included in the generic workspace payload or public demo store.
+export const getPortalClinicalNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => clinicalNoteKeySchema.parse(d))
+  .handler(async ({ data, context }) => loadClinicalNote(context.supabase, context.userId, data));
+
+export const savePortalClinicalNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => clinicalNoteWriteSchema.parse(d))
+  .handler(async ({ data, context }) =>
+    saveClinicalNoteDraft(context.supabase, context.userId, data),
+  );
+
+export const publishPortalClinicalNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => clinicalNotePublishSchema.parse(d))
+  .handler(async ({ data, context }) =>
+    publishClinicalNote(context.supabase, context.userId, data),
+  );
+
+export const getPortalPublishedVisitSummaries = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ organizationId: z.uuid() }).strict().parse(d))
+  .handler(async ({ data, context }) =>
+    loadPublishedVisitSummaries(context.supabase, context.userId, data.organizationId),
   );
