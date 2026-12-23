@@ -1,3 +1,5 @@
+import { MemberControl, HoursControl } from "./PortalAdminControls";
+import { isUpcomingAppointment } from "@/lib/portal-appointment-search";
 import { useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
@@ -209,9 +211,9 @@ function sectionDescription(section: string) {
     practitioners: "Practitioners in this organisation.",
     "scheduling-policies": "Current clinic hours, working days and supported languages.",
     "audit-logs": "Recent administrative and workflow events for this organisation.",
-    "appointment-analytics": "Saved appointment totals and status breakdown.",
-    "patient-flow-analytics": "Recorded patient flow indicators.",
-    "call-analytics": "Stored call outcomes and open callbacks.",
+    "appointment-analytics": "All saved dates · Appointment totals and status breakdown.",
+    "patient-flow-analytics": "All saved dates · Visit statuses and patient counts.",
+    "call-analytics": "All saved dates · Simulated call outcomes and open callbacks.",
   };
   return descriptions[section];
 }
@@ -293,12 +295,19 @@ function PortalSection({
   if (section === "call-centre") return <PortalCallCentre workspace={w} refresh={refresh} />;
   if (section === "enquiries") return <PortalCallbacks workspace={w} refresh={refresh} />;
   if (section === "organisations" || section === "scheduling-policies")
-    return <Clinic w={w} scheduling={section === "scheduling-policies"} />;
+    return (
+      <div className="space-y-4">
+        {section === "scheduling-policies" && (
+          <HoursControl key={w.clinic?.version} w={w} refresh={refresh} />
+        )}
+        <Clinic w={w} scheduling={section === "scheduling-policies"} />
+      </div>
+    );
   if (section === "practitioners") return <Practitioners w={w} />;
   if (section === "users")
     return (
       <div className="grid gap-4 lg:grid-cols-2">
-        <Members w={w} />
+        <Members w={w} refresh={refresh} />
         <InvitePanel workspace={w} refresh={refresh} />
       </div>
     );
@@ -361,9 +370,30 @@ function PortalSection({
 function Dashboard({ w }: { w: W }) {
   const staff = w.role === "operations_staff" || w.role === "administrator";
   const workspace = signedInWorkspace(w.role, "", w.organization.name);
+  const now = new Date();
+  const active = (a: Appointment) =>
+    ["checked_in", "waiting", "in_consultation"].includes(a.status);
+  const next = w.appointments
+    .filter((a) => active(a) || isUpcomingAppointment(a, now))
+    .sort(
+      (a, b) =>
+        Number(active(b)) - Number(active(a)) || Date.parse(a.startsAt) - Date.parse(b.startsAt),
+    )
+    .slice(0, 5);
   const shortcuts = workspace.nav
     .filter((n) => n.slug && !["account", "profile-settings", "settings"].includes(n.slug))
-    .slice(0, 4);
+    .filter(
+      (item, index) =>
+        index < 4 ||
+        [
+          "medical-documents",
+          "document-review",
+          "documentation",
+          "call-centre",
+          "enquiries",
+          "scheduling-policies",
+        ].includes(item.slug),
+    );
   return (
     <div className="space-y-5">
       {w.analytics ? (
@@ -385,7 +415,8 @@ function Dashboard({ w }: { w: W }) {
             label={staff ? "Open callbacks" : "Active visits"}
             value={
               staff
-                ? w.callbacks.filter((c) => ["pending", "assigned"].includes(c.status)).length
+                ? (w.openCallbackTotal ??
+                  w.callbacks.filter((c) => ["pending", "assigned"].includes(c.status)).length)
                 : w.appointments.filter((a) =>
                     ["checked_in", "waiting", "in_consultation"].includes(a.status),
                   ).length
@@ -424,12 +455,7 @@ function Dashboard({ w }: { w: W }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Clinic w={w} />
         {w.role !== "management" ? (
-          <AppointmentList
-            w={w}
-            appointments={w.appointments.slice(0, 5)}
-            heading="Recent loaded appointments"
-            compact
-          />
+          <AppointmentList w={w} appointments={next} heading="Active and upcoming visits" compact />
         ) : (
           <Practitioners w={w} />
         )}
@@ -452,7 +478,7 @@ function Clinic({ w, scheduling = false }: { w: W; scheduling?: boolean }) {
       title={scheduling ? "Current scheduling configuration" : w.organization.name}
       description={
         scheduling
-          ? "Read-only settings used by the existing booking workflow."
+          ? "Saved hours used for appointment booking."
           : "Organisation details · read-only"
       }
     >
@@ -500,7 +526,7 @@ function Clinic({ w, scheduling = false }: { w: W; scheduling?: boolean }) {
               <p className="text-muted-foreground">No practitioner settings loaded.</p>
             )}
             <p className="text-xs text-muted-foreground">
-              Editing scheduling policies is not available in this version.
+              Practitioner durations are shown for reference.
             </p>
           </div>
         )}
@@ -607,7 +633,14 @@ function AppointmentList({
   return (
     <SectionCard
       title={heading}
-      description={compact ? undefined : "Saved appointment and visit status."}
+      description={
+        compact
+          ? "Up to five loaded visits, active first. " +
+            ((w.appointmentsTotal ?? 0) > w.appointments.length
+              ? "Only part of the schedule is loaded."
+              : "")
+          : "Saved appointment and visit status."
+      }
     >
       {appointments.length ? (
         <ul className="space-y-2">
@@ -636,11 +669,19 @@ function AppointmentList({
   );
 }
 function CallbackList({ w }: { w: W }) {
+  const open = w.callbacks.filter((c) => ["pending", "assigned"].includes(c.status));
   return (
-    <SectionCard title="Callback requests">
-      {w.callbacks.length ? (
+    <SectionCard title="Callback requests" description="Up to five open requests.">
+      <Link
+        className="text-sm text-primary underline"
+        to="/portal"
+        search={{ section: w.role === "administrator" ? "call-centre" : "enquiries" }}
+      >
+        Manage callbacks
+      </Link>
+      {open.length ? (
         <ul className="divide-y text-sm">
-          {w.callbacks.map((c) => (
+          {open.slice(0, 5).map((c) => (
             <li key={c.id} className="space-y-1 py-3">
               <div className="flex justify-between gap-2">
                 <p className="font-medium">{c.callerName}</p>
@@ -654,12 +695,12 @@ function CallbackList({ w }: { w: W }) {
           ))}
         </ul>
       ) : (
-        <Empty>No callback requests.</Empty>
+        <Empty>No open callback requests.</Empty>
       )}
     </SectionCard>
   );
 }
-function Members({ w }: { w: W }) {
+function Members({ w, refresh }: { w: W; refresh: () => void }) {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
@@ -721,6 +762,7 @@ function Members({ w }: { w: W }) {
                 status={m.isActive ? "Active" : "Inactive"}
                 tone={m.isActive ? "success" : "neutral"}
               />
+              <MemberControl key={m.role + String(m.isActive)} w={w} member={m} refresh={refresh} />
             </li>
           ))}
         </ul>
@@ -760,7 +802,9 @@ function Breakdown({ heading, values }: { heading: string; values: Record<string
             <div key={key}>
               <div className="mb-1 flex justify-between text-sm">
                 <span>{title(key)}</span>
-                <strong>{value}</strong>
+                <strong>
+                  {value} · {((100 * value) / total).toFixed(1)}%
+                </strong>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
                 <div
@@ -785,7 +829,18 @@ function Analytics({ w, section }: { w: W; section: string }) {
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <MetricCard label="Appointments" value={a.appointmentsTotal} icon={CalendarDays} />
-          <MetricCard label="No-show rate" value={a.noShowRatePercent + "%"} icon={Activity} />
+          <MetricCard
+            label="No-show rate"
+            value={
+              (a.appointmentsByStatus["completed"] ?? 0) +
+                (a.appointmentsByStatus["no_show"] ?? 0) >
+              0
+                ? a.noShowRatePercent + "%"
+                : "—"
+            }
+            hint="Among completed visits and no-shows only."
+            icon={Activity}
+          />
         </div>
         <Breakdown heading="Appointment statuses" values={a.appointmentsByStatus} />
       </div>
@@ -795,8 +850,11 @@ function Analytics({ w, section }: { w: W; section: string }) {
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <MetricCard
-            label="Average recorded wait"
-            value={a.averageWaitMinutes + " min"}
+            label="Waiting or checked in"
+            value={
+              (a.appointmentsByStatus["waiting"] ?? 0) + (a.appointmentsByStatus["checked_in"] ?? 0)
+            }
+            hint="All saved dates. Wait durations are unavailable for this workflow."
             icon={Activity}
           />
           <MetricCard label="Registered patients" value={a.registeredPatients} icon={Users} />

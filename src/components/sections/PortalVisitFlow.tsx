@@ -201,6 +201,21 @@ export function PortalVisitFlow({
           </Button>
           <p className="text-xs text-muted-foreground">{visits.length} matching loaded visits</p>
         </div>
+        <div
+          className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground"
+          aria-label="Matching visit counts"
+        >
+          {["checked_in", "waiting", "in_consultation"].map((status) => (
+            <span key={status} className="rounded-md bg-muted px-3 py-2">
+              {status === "checked_in"
+                ? "Checked in"
+                : status === "waiting"
+                  ? "Waiting"
+                  : "In consultation"}{" "}
+              · {visits.filter((v) => v.status === status).length}
+            </span>
+          ))}
+        </div>
         {day !== today && (
           <p className="mt-3 text-sm text-muted-foreground">
             Previewing other dates. Visit actions are only available for today's appointments.

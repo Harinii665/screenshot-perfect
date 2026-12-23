@@ -35,7 +35,9 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
+const changeAdmin = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/portal.functions", () => ({
+  changePortalAdmin: changeAdmin,
   acceptInvitation: vi.fn(),
   createInvitation: vi.fn(),
   revokeInvitation: vi.fn(),
@@ -256,4 +258,81 @@ it("shows practitioner booking status and filters the loaded practitioner list",
   expect(screen.getByText("Dr. Inactive")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Practitioner status"), { target: { value: "bookable" } });
   expect(screen.getByText("No matching practitioners.")).toBeInTheDocument();
+});
+
+it("shows active visits before future appointments and omits past bookings on the dashboard", () => {
+  const visit = {
+    patientName: "Test",
+    practitionerName: "Fictional",
+    location: "Room",
+    status: "scheduled",
+  };
+  mount("patient", false, {
+    appointments: [
+      { ...visit, id: "later", startsAt: "2099-01-02T10:00:00Z", type: "Later visit" },
+      { ...visit, id: "earlier", startsAt: "2099-01-01T10:00:00Z", type: "Earlier visit" },
+      { ...visit, id: "past", startsAt: "2020-01-01T10:00:00Z", type: "Expired visit" },
+      {
+        ...visit,
+        id: "active",
+        startsAt: "2026-01-01T10:00:00Z",
+        type: "Active visit",
+        status: "waiting",
+      },
+    ],
+  });
+  expect(screen.getAllByText(/^(Earlier|Later|Active) visit$/).map((n) => n.textContent)).toEqual([
+    "Active visit",
+    "Earlier visit",
+    "Later visit",
+  ]);
+  expect(screen.queryByText("Expired visit")).toBeNull();
+});
+it("reports recorded flow without displaying a synthetic wait duration", () => {
+  section = "patient-flow-analytics";
+  mount("management", false, {
+    analytics: {
+      appointmentsTotal: 5,
+      appointmentsByStatus: { waiting: 1, checked_in: 2, completed: 2 },
+      noShowRatePercent: 0,
+      averageWaitMinutes: 0,
+      registeredPatients: 5,
+      activePractitioners: 1,
+      callsTotal: 0,
+      callsByOutcome: {},
+      openCallbacks: 0,
+    },
+  });
+  expect(screen.getByText("Waiting or checked in")).toBeInTheDocument();
+  expect(screen.getByText("3")).toBeInTheDocument();
+  expect(screen.queryByText("0 min")).toBeNull();
+});
+
+it("requires confirmation and shows unconfirmed scheduling writes as errors", async () => {
+  section = "scheduling-policies";
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const clinic = { ...example("administrator").clinic!, version: "2026-12-23T00:00:00+00:00" };
+    mount("administrator", false, {
+      organization: {
+        id: "10000000-0000-4000-8000-000000000001",
+        name: "Hospital A",
+        isFictional: true,
+      },
+      clinic,
+    });
+    fireEvent.click(screen.getByText("Edit clinic hours and working days"));
+    fireEvent.change(screen.getByLabelText("Opens"), { target: { value: "18:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("before closing");
+    fireEvent.change(screen.getByLabelText("Opens"), { target: { value: "10:00" } });
+    const save = screen.getByRole("button", { name: "Review and save" });
+    fireEvent.click(save);
+    expect(changeAdmin).not.toHaveBeenCalled();
+    changeAdmin.mockResolvedValueOnce({ ok: false, error: "Fictional stale settings" });
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fictional stale settings");
+    expect(changeAdmin).toHaveBeenCalledOnce();
+  } finally {
+    confirm.mockRestore();
+  }
 });

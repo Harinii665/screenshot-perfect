@@ -461,6 +461,12 @@ function NoteEditor({
               onChange={(e) => update("followUp", e.target.value)}
             />
           </label>
+          {dirty && (
+            <p className="rounded-md bg-muted p-3 text-sm">
+              Unsaved edits. Save the draft before reviewing the patient summary. Refreshing or
+              leaving may discard your changes.
+            </p>
+          )}
           {!note?.publishedAt && (
             <div className="flex flex-wrap gap-2">
               <Button disabled={busy || !dirty} onClick={save}>

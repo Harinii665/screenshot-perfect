@@ -224,6 +224,14 @@ export function PortalAppointments({
           {error}
         </p>
       )}
+      {w.clinic && (
+        <p className="text-xs text-muted-foreground">
+          Appointment times use {w.clinic.timezone}.{" "}
+          {w.role === "patient"
+            ? "Booking is confirmed only after the clinic system accepts your request."
+            : ""}
+        </p>
+      )}
       <PortalAppointmentFilters
         workspace={w}
         value={filters}

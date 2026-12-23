@@ -923,6 +923,7 @@ function LinkedCallbackDialog({
 export function PortalCallbacks({ workspace: w, refresh }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("open");
+  const [shown, setShown] = useState(25);
   const [pending, setPending] = useState<{
     callback: Callback;
     status: "resolved" | "cancelled";
@@ -968,22 +969,36 @@ export function PortalCallbacks({ workspace: w, refresh }: Props) {
   return (
     <SectionCard
       title="Callback requests"
-      description="Latest 50 saved requests. Staff contact patients separately."
+      description="Open work and the latest 50 requests. Contact patients separately."
       contentClassName="space-y-3"
     >
+      {w.openCallbackTotal !== undefined && (
+        <p className="text-sm" role="status">
+          {w.openCallbackTotal} open · {callbacks.length} matching loaded requests
+          {w.openCallbackTotal >
+            w.callbacks.filter((c) => ["pending", "assigned"].includes(c.status)).length &&
+            " · Partial list. Resolve older requests and refresh for more."}
+        </p>
+      )}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <input
           aria-label="Search callback requests"
           className={field}
           placeholder="Name, phone or reason"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setShown(25);
+            setQuery(e.target.value);
+          }}
         />
         <select
           aria-label="Callback status"
           className={field}
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => {
+            setShown(25);
+            setFilter(e.target.value);
+          }}
         >
           <option value="open">Open</option>
           <option value="all">All statuses</option>
@@ -1000,7 +1015,7 @@ export function PortalCallbacks({ workspace: w, refresh }: Props) {
         <p className="text-sm text-muted-foreground">No matching callback requests.</p>
       )}
       <ul className="divide-y text-sm">
-        {callbacks.map((c) => (
+        {callbacks.slice(0, shown).map((c) => (
           <li key={c.id} className="space-y-2 py-3">
             <div className="flex flex-wrap justify-between gap-2">
               <p className="font-medium">{c.callerName}</p>
@@ -1032,6 +1047,11 @@ export function PortalCallbacks({ workspace: w, refresh }: Props) {
           </li>
         ))}
       </ul>
+      {callbacks.length > shown && (
+        <Button variant="outline" onClick={() => setShown((n) => n + 25)}>
+          Show more callbacks ({callbacks.length - shown} remaining)
+        </Button>
+      )}
       {pending && (
         <ConfirmDialog
           open

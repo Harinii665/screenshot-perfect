@@ -1,3 +1,5 @@
+import { adminChange } from "./portal-admin";
+import { applyAdminChange } from "./portal-admin.server";
 import { bookingIdentitySchema } from "./portal-conversation";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -305,4 +307,11 @@ export const getPortalPatientReminders = createServerFn({ method: "POST" })
   .inputValidator((d) => reminderInput.parse(d))
   .handler(async ({ data, context }) =>
     loadPatientReminders(context.supabase, context.userId, data),
+  );
+
+export const changePortalAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => adminChange.parse(input))
+  .handler(async ({ data, context }): Promise<ActionResult> =>
+    applyAdminChange(context.supabase, context.userId, data),
   );

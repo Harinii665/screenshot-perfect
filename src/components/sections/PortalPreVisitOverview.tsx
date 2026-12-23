@@ -36,7 +36,7 @@ export function PortalPreVisitOverview({
   const visible = patients.filter((p) =>
     (p.name + " " + p.recordNumber).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const selected = patients.find((p) => p.id === patientId);
+  const selected = visible.find((p) => p.id === patientId);
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(225px,1fr)_minmax(0,2fr)]">
       <SectionCard title="Select assigned patient">
@@ -45,7 +45,10 @@ export function PortalPreVisitOverview({
           <input
             className="mt-1 w-full rounded-md border bg-background p-2.5 text-sm"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPatientId("");
+            }}
             placeholder="Name or record ID"
           />
         </label>
@@ -126,6 +129,9 @@ function Details({
         title={patient?.name ?? "Patient overview"}
         description="Registration and up to 20 assigned appointment records from the loaded workspace."
       >
+        <p className="mb-4 break-words rounded-md bg-muted p-3 text-sm">
+          Record {patient?.recordNumber} · Times in {w.clinic?.timezone ?? "UTC"}
+        </p>
         <Facts facts={facts} />
         <p className="mt-4 text-xs text-muted-foreground">
           Clinical notes, allergies, medication history and diagnostic results are not connected.

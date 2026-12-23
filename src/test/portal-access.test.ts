@@ -158,7 +158,13 @@ it("loads the receptionist's saved patient IDs and actual departments without a 
     ],
     appointments: records,
   };
-  const from = vi.fn((table: string) => query(tables[table] ?? [], table === "appointments"));
+  const old = { id: "old", status: "pending" };
+  const recent = { id: "recent", status: "assigned" };
+  let reads = 0;
+  const from = vi.fn((table: string) => {
+    if (table === "callback_requests") return query(reads++ === 0 ? [recent] : [old, recent]);
+    return query(tables[table] ?? [], table === "appointments");
+  });
   const rpc = vi.fn(() => query([patient]));
   const db = { from, rpc } as unknown as SupabaseClient<Database>;
   const result = await loadPortal(db, userId);
@@ -168,6 +174,8 @@ it("loads the receptionist's saved patient IDs and actual departments without a 
     { count: "exact" },
   );
   expect(from).not.toHaveBeenCalledWith("patients");
+  expect(result.workspace?.openCallbackTotal).toBe(2);
+  expect(result.workspace?.callbacks.map((c) => c.id)).toEqual(["old", "recent"]);
   expect(result.workspace?.appointmentsTotal).toBe(520);
   expect(result.workspace?.appointments).toHaveLength(520);
   expect(pages).toEqual([

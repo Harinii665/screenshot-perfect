@@ -64,6 +64,26 @@ function workspace(role: AppRole = "operations_staff"): PortalWorkspace {
     audit: [],
   };
 }
+it.each(["operations_staff", "administrator"] as const)(
+  "shows a single directory filter for %s and filters both registration states",
+  (role) => {
+    render(<PortalRegistration workspace={workspace(role)} refresh={vi.fn()} />);
+    const filter = screen.getByRole("combobox", { name: "Registration status filter" });
+    expect(screen.getByRole("list", { name: "Matching patient records" })).not.toContainElement(
+      filter,
+    );
+    fireEvent.change(filter, { target: { value: "pending" } });
+    expect(screen.getByText("Other Patient")).toBeInTheDocument();
+    expect(screen.queryByText("Fictional Patient")).not.toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "verified" } });
+    expect(screen.getByText("Fictional Patient")).toBeInTheDocument();
+    expect(screen.queryByText("Other Patient")).not.toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "all" } });
+    expect(screen.getByText("Other Patient")).toBeInTheDocument();
+    expect(screen.getByText("Fictional Patient")).toBeInTheDocument();
+  },
+);
+
 it("searches for an existing patient without exposing other hospitals' records", () => {
   render(<PortalRegistration workspace={workspace()} refresh={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Search patients"), { target: { value: "pt-1" } });

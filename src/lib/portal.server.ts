@@ -94,7 +94,7 @@ export async function loadPortal(
     db
       .from("clinic_settings")
       .select(
-        "clinic_name, timezone, opens_at, closes_at, working_days, supported_languages, default_language, greetings, routing_mode, overflow_timeout_seconds, overflow_enabled, after_hours_enabled, language_switch_enabled, staff_handover_enabled, callback_enabled",
+        "updated_at, clinic_name, timezone, opens_at, closes_at, working_days, supported_languages, default_language, greetings, routing_mode, overflow_timeout_seconds, overflow_enabled, after_hours_enabled, language_switch_enabled, staff_handover_enabled, callback_enabled",
       )
       .eq("organization_id", org)
       .maybeSingle(),
@@ -122,6 +122,7 @@ export async function loadPortal(
     },
     role,
     clinic: clinicRes.data && {
+      ...(role === "administrator" ? { version: clinicRes.data.updated_at } : {}),
       name: clinicRes.data.clinic_name,
       timezone: clinicRes.data.timezone,
       opensAt: clinicRes.data.opens_at.slice(0, 5),
@@ -276,7 +277,7 @@ export async function loadPortal(
   }
 
   if (staff) {
-    const [calls, callbacks, invitations] = await Promise.all([
+    const [calls, callbacks, invitations, open] = await Promise.all([
       db
         .from("call_history")
         .select("id, started_at, language, status, enquiry_category, outcome, handover_notes")
@@ -295,6 +296,18 @@ export async function loadPortal(
         .eq("organization_id", org)
         .order("created_at", { ascending: false })
         .limit(50),
+      readPortalRecords((from, to) =>
+        db
+          .from("callback_requests")
+          .select("id, call_id, caller_name, caller_phone, reason, preferred_time_window, status", {
+            count: "exact",
+          })
+          .eq("organization_id", org)
+          .in("status", ["pending", "assigned"])
+          .order("created_at")
+          .order("id")
+          .range(from, to),
+      ),
     ]);
     check("calls", calls.error);
     check("callbacks", callbacks.error);
@@ -308,7 +321,13 @@ export async function loadPortal(
       outcome: c.outcome,
       handoverNotes: c.handover_notes,
     }));
-    workspace.callbacks = (callbacks.data ?? []).map((c) => ({
+    workspace.openCallbackTotal = open.total;
+    // Keep the most recent history and include older open work once, oldest first.
+    const openIds = new Set(open.rows.map((row) => row.id));
+    workspace.callbacks = [
+      ...open.rows,
+      ...(callbacks.data ?? []).filter((row) => !openIds.has(row.id)),
+    ].map((c) => ({
       id: c.id,
       callId: c.call_id,
       callerName: c.caller_name,
@@ -375,6 +394,7 @@ export async function loadPortal(
     const byId = new Map((people.data ?? []).map((p) => [p.id, p]));
     workspace.members = (members.data ?? []).map((m) => ({
       id: m.id,
+      isSelf: m.profile_id === userId,
       name: byId.get(m.profile_id)?.full_name ?? "—",
       email: byId.get(m.profile_id)?.email ?? "—",
       role: m.role,

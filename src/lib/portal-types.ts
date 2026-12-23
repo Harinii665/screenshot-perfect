@@ -26,6 +26,7 @@ export interface PortalWorkspace {
   organization: { id: string; name: string; isFictional: boolean };
   role: AppRole;
   clinic: {
+    version?: string;
     name: string;
     timezone: string;
     opensAt: string;
@@ -92,6 +93,7 @@ export interface PortalWorkspace {
     outcome: string | null;
     handoverNotes: string | null;
   }[];
+  openCallbackTotal?: number;
   callbacks: {
     id: string;
     callId?: string | null;
@@ -102,7 +104,14 @@ export interface PortalWorkspace {
     status: string;
   }[];
   analytics: PortalAnalytics | null;
-  members: { id: string; name: string; email: string; role: AppRole; isActive: boolean }[];
+  members: {
+    id: string;
+    isSelf?: boolean;
+    name: string;
+    email: string;
+    role: AppRole;
+    isActive: boolean;
+  }[];
   invitations: {
     id: string;
     email: string;

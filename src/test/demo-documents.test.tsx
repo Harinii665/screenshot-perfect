@@ -77,3 +77,20 @@ describe("local fictional document review", () => {
     expect(screen.getByRole("button", { name: "Try sample report" })).toBeEnabled();
   });
 });
+
+it("enables the visible file picker after consent and keeps selection on cancel", () => {
+  render(<DemoDocuments mode="patient" />);
+  const button = screen.getByRole("button", { name: "Choose File" });
+  expect(button).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /fictional documents only/ }));
+  const input = screen.getByLabelText("Choose fictional file");
+  const open = vi.spyOn(input, "click");
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledOnce();
+  fireEvent.change(input, {
+    target: { files: [new File(["test"], "fictional.pdf", { type: "application/pdf" })] },
+  });
+  fireEvent.change(input, { target: { files: [] } });
+  expect(screen.getByText("fictional.pdf")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Extract text" })).toBeEnabled();
+});

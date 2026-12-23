@@ -1,6 +1,6 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
-import { Download, FileText, ScanText, Trash2 } from "lucide-react";
+import { Download, FileText, ScanText, Trash2, Upload, LoaderCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -61,6 +61,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
     active.current?.abort();
     active.current = null;
     setFile(undefined);
+    setKind("Report");
     setPages([]);
     setIndex(0);
     invalidateReview();
@@ -70,8 +71,8 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
     if (input.current) input.current.value = "";
   };
   const selectFile = (selected?: File) => {
-    clear();
     if (!selected || !fictional) return;
+    clear();
     const invalid = documentFileError(selected);
     if (invalid) {
       setError(invalid);
@@ -111,6 +112,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
       const engine = await loadEngine();
       const selected = handoff?.original ?? (sample ? await engine.fictionalSample() : file!);
       if (controller.signal.aborted) return;
+      if (sample) setKind("Report");
       setFile(selected);
       const result = await engine.extractDocument(selected, controller.signal, (message) => {
         if (active.current === controller && !controller.signal.aborted) setProgress(message);
@@ -223,6 +225,15 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
           I confirm I will use fictional documents only.
         </label>
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            size="lg"
+            className="w-full sm:w-auto"
+            disabled={!fictional || !!progress}
+            onClick={() => input.current?.click()}
+          >
+            <Upload aria-hidden="true" /> Choose File
+          </Button>
           <input
             ref={input}
             aria-label="Choose fictional file"
@@ -230,7 +241,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
             accept="image/png,image/jpeg,application/pdf"
             disabled={!fictional || !!progress}
             onChange={(event) => selectFile(event.target.files?.[0])}
-            className="max-w-full text-sm"
+            hidden
           />
           <Button
             variant="outline"
@@ -239,7 +250,10 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
           >
             <FileText /> Try sample report
           </Button>
-          <Button disabled={!fictional || !file || !!progress} onClick={() => void run(false)}>
+          <Button
+            disabled={!fictional || !file || !!progress || pages.length > 0}
+            onClick={() => void run(false)}
+          >
             <ScanText /> Extract text
           </Button>
           <Button variant="ghost" disabled={!file && !progress && !error} onClick={clear}>
@@ -255,7 +269,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
               id="patient-review-file"
               type="file"
               accept=".json,application/json"
-              className="mt-2 max-w-full text-sm"
+              className="mt-2 w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:bg-primary file:px-4 file:py-2 file:text-primary-foreground"
               disabled={!fictional || !!progress}
               onChange={(event) => {
                 const selected = event.target.files?.[0];
@@ -275,9 +289,25 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
           PNG, JPEG or PDF · Up to 8 MB and 5 pages · First extraction may take longer while the
           local model loads.
         </p>
-        {file && <p className="break-all text-sm">{file.name}</p>}
+        {file && (
+          <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+            <p className="break-all font-medium">{file.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {Math.ceil(file.size / 1024)} KiB · {file.type}
+            </p>
+            {!progress && !pages.length && !error && (
+              <p className="mt-2 text-primary">Ready. Select Extract text to begin.</p>
+            )}
+          </div>
+        )}
+        {!fictional && (
+          <p className="text-sm text-muted-foreground">
+            Confirm fictional use above to enable file selection.
+          </p>
+        )}
         {progress && (
-          <p role="status" className="text-sm text-primary">
+          <p role="status" className="flex items-center gap-2 text-sm text-primary">
+            <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
             {progress}
           </p>
         )}
@@ -322,7 +352,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
               ))}
             </select>
           </label>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               variant="outline"
               size="sm"
@@ -331,7 +361,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
             >
               Previous page
             </Button>
-            <span className="text-sm">
+            <span className="text-sm" aria-live="polite">
               Page {index + 1} of {pages.length}
             </span>
             <Button
@@ -342,6 +372,23 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
             >
               Next page
             </Button>
+            {pages.length > 1 && (
+              <label className="text-sm">
+                Jump to page{" "}
+                <select
+                  className="rounded-md border bg-background p-2"
+                  value={index}
+                  onChange={(e) => setIndex(Number(e.target.value))}
+                >
+                  {pages.map((item, i) => (
+                    <option key={i} value={i}>
+                      {i + 1}
+                      {!item.text.trim() ? " · Empty" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="min-w-0 space-y-2">
@@ -386,6 +433,20 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
               </p>
             </div>
           </div>
+          {!reviewReady(pages, true) && (
+            <p role="alert" className="text-sm text-destructive">
+              Add or correct text on page{" "}
+              {pages.findIndex((item) => !item.text.trim() || item.text.length > MAX_PAGE_TEXT) + 1}{" "}
+              before finishing.
+            </p>
+          )}
+          {localPortal && !reviewed && (
+            <p className="rounded-lg bg-muted p-3 text-sm">
+              After comparing every page, confirm below and finish your review to unlock{" "}
+              {clinician ? "a text download" : "the JSON file for your clinician"}. Changing the
+              text or type resets confirmation.
+            </p>
+          )}
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
@@ -399,6 +460,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
             I compared all pages and corrected the extracted text against the original.
           </label>
           <Button
+            className="h-auto max-w-full whitespace-normal py-3"
             disabled={!reviewReady(pages, confirmed) || reviewed}
             onClick={() => setReviewed(true)}
           >
@@ -414,7 +476,7 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
               {mode === "patient" && (
                 <div className="space-y-2">
                   <Button
-                    variant="outline"
+                    className="h-auto max-w-full whitespace-normal py-3"
                     disabled={exporting}
                     onClick={() => void exportPatientReview()}
                   >
@@ -429,7 +491,10 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
                 </div>
               )}
               {clinician && (
-                <Button variant="outline" onClick={exportClinicianReview}>
+                <Button
+                  className="h-auto max-w-full whitespace-normal py-3"
+                  onClick={exportClinicianReview}
+                >
                   <Download /> Download locally reviewed text
                 </Button>
               )}

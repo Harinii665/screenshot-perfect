@@ -28,7 +28,12 @@ export function PortalRegistration({
   } | null>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const reviewPatient = w.patients.find((p) => p.id === reviewId);
-  const patients = searchPatients(w.patients, query);
+  const [registration, setRegistration] = useState("all");
+  const patients = searchPatients(w.patients, query).filter(
+    (p) =>
+      registration === "all" ||
+      (registration === "verified" ? p.registration === "Complete" : p.registration !== "Complete"),
+  );
   const now = new Date();
   const formatVisit = (startsAt: string) =>
     new Date(startsAt).toLocaleString("en-IN", {
@@ -49,7 +54,7 @@ export function PortalRegistration({
         description="Find an existing patient before creating a new record."
       >
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-0 flex-1">
+          <label className="relative min-w-0 flex-1 basis-48">
             <Search
               className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
@@ -62,6 +67,16 @@ export function PortalRegistration({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
+          <select
+            aria-label="Registration status filter"
+            className="max-w-full rounded-md border bg-background p-2 text-sm"
+            value={registration}
+            onChange={(e) => setRegistration(e.target.value)}
+          >
+            <option value="all">All registrations</option>
+            <option value="pending">Needs verification</option>
+            <option value="verified">Verified</option>
+          </select>
           {mayRegister && (
             <Button onClick={() => setDialog({ mode: "registration" })}>
               <UserRoundPlus aria-hidden="true" /> Register patient

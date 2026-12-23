@@ -105,6 +105,11 @@ function ReminderInbox({
               Published summary reminders are temporarily unavailable. Other reminders are shown.
             </p>
           )}
+          {feed && (
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {items.length} matching reminders · {feed.items.length} loaded
+            </p>
+          )}
           {items.length === 0 ? (
             <div className="flex gap-3 items-center rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               <Bell className="size-5 shrink-0" aria-hidden="true" />
