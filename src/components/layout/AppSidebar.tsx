@@ -92,7 +92,13 @@ export function AppSidebar({
       <SidebarFooter className="border-t group-data-[collapsible=icon]:hidden">
         <p className="px-2 py-1 text-xs leading-relaxed text-muted-foreground">
           {portal ? (
-            "Only database-connected sections are shown. Fictional records only."
+            workspace.nav.some((item) =>
+              ["medical-documents", "document-review"].includes(item.slug),
+            ) ? (
+              "Database-connected sections and local OCR tools. Fictional records only."
+            ) : (
+              "Only database-connected sections are shown. Fictional records only."
+            )
           ) : (
             <>
               Screens marked <span className="font-medium text-foreground">Planned</span> are

@@ -164,3 +164,27 @@ it("keeps joining other organisations accessible from the account page", () => {
     "/app/$workspace",
   );
 });
+
+it("opens the patient's local OCR workspace without a database refresh action", () => {
+  section = "medical-documents";
+  mount("patient");
+  expect(screen.getByRole("heading", { name: "Medical Documents" })).toBeInTheDocument();
+  expect(screen.getByText("Local fictional document workflow.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Try sample report" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Refresh records" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Import a fictional patient review file/)).not.toBeInTheDocument();
+});
+
+it("opens the doctor's local document review workspace with a local file import", () => {
+  section = "document-review";
+  mount("doctor");
+  expect(screen.getByRole("heading", { name: "Document Review" })).toBeInTheDocument();
+  expect(screen.getByLabelText(/Import a fictional patient review file/)).toBeDisabled();
+});
+
+it("does not expose local OCR through a hand-edited staff portal URL", () => {
+  section = "medical-documents";
+  mount("operations_staff");
+  expect(screen.getByRole("heading", { name: "Operations Workspace" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Medical Documents" })).not.toBeInTheDocument();
+});

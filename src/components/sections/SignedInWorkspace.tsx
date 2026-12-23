@@ -31,6 +31,7 @@ import { PortalClinicalDocumentation } from "./PortalClinicalDocumentation";
 import { PortalPatientNotifications } from "./PortalPatientNotifications";
 import { PortalPatientAssistant } from "./PortalPatientAssistant";
 import { PortalPatientSummaries } from "./PortalPatientSummaries";
+import { DemoDocuments } from "./DemoDocuments";
 import {
   getPortalClinicalNote,
   savePortalClinicalNote,
@@ -154,9 +155,11 @@ export function SignedInWorkspace({
                 : w.organization.name + " · " + (w.clinic?.name ?? "Clinic not configured")
             }
             actions={
-              <Button variant="outline" size="sm" onClick={refresh}>
-                <RefreshCw aria-hidden="true" /> Refresh records
-              </Button>
+              section !== "medical-documents" && section !== "document-review" ? (
+                <Button variant="outline" size="sm" onClick={refresh}>
+                  <RefreshCw aria-hidden="true" /> Refresh records
+                </Button>
+              ) : undefined
             }
           />
           <PortalSection
@@ -181,6 +184,9 @@ function sectionDescription(section: string) {
     patients: "Review assigned patient records and their saved visit history.",
     "visit-history": "Review your saved appointment history.",
     "ai-assistant": "Ask about your linked records and clinic information.",
+    "medical-documents":
+      "Extract text, review fictional documents and prepare a local handoff file.",
+    "document-review": "Review fictional documents or import a local patient review file.",
     notifications: "Review appointment reminders and care updates in your portal.",
     "pre-visit-overview":
       "Review available registration and appointment information before consultations.",
@@ -245,6 +251,10 @@ function PortalSection({
         assistant={clinicalAssistant}
       />
     );
+  if (section === "medical-documents" && w.role === "patient")
+    return <DemoDocuments mode="patient" />;
+  if (section === "document-review" && w.role === "doctor")
+    return <DemoDocuments mode="clinician" />;
   if (section === "ai-assistant" && w.role === "patient")
     return <PortalPatientAssistant workspace={w} />;
   if (section === "notifications" && w.role === "patient")

@@ -1,6 +1,6 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
-import { FileText, ScanText, Trash2 } from "lucide-react";
+import { Download, FileText, ScanText, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,10 +12,20 @@ import {
   type ReviewPage,
 } from "@/lib/document-review";
 
+import {
+  decodeHandoff,
+  downloadLocalReview,
+  encodeHandoff,
+  HANDOFF_NAME,
+  MAX_HANDOFF_BYTES,
+} from "@/lib/document-handoff";
+
 const loadEngine = createClientOnlyFn(() => import("@/lib/document-ocr.client"));
 
 const kinds: DocumentKind[] = ["Report", "Prescription", "Discharge summary", "Other"];
-export function DemoDocuments() {
+export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "clinician" } = {}) {
+  const localPortal = mode !== "demo";
+  const clinician = mode === "clinician";
   const [fictional, setFictional] = useState(false);
   const [file, setFile] = useState<File>();
   const [pages, setPages] = useState<ReviewPage[]>([]);
@@ -25,9 +35,27 @@ export function DemoDocuments() {
   const [reviewed, setReviewed] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
+  const [importedPages, setImportedPages] = useState<string[]>();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const revision = useRef(0);
   const active = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(
+    () => () => {
+      active.current?.abort();
+      revision.current++;
+    },
+    [],
+  );
+
+  const invalidateReview = () => {
+    revision.current++;
+    setConfirmed(false);
+    setReviewed(false);
+    setExporting(false);
+    setExportError("");
+  };
 
   const clear = () => {
     active.current?.abort();
@@ -35,8 +63,8 @@ export function DemoDocuments() {
     setFile(undefined);
     setPages([]);
     setIndex(0);
-    setConfirmed(false);
-    setReviewed(false);
+    invalidateReview();
+    setImportedPages(undefined);
     setProgress("");
     setError("");
     if (input.current) input.current.value = "";
@@ -51,16 +79,17 @@ export function DemoDocuments() {
     }
     setFile(selected);
   };
-  const run = async (sample: boolean) => {
-    if (!fictional || active.current || (!sample && !file)) return;
+  const run = async (sample: boolean, reviewFile?: File) => {
+    if (!fictional || active.current || (!sample && !file && !reviewFile)) return;
+    if (reviewFile && !clinician) return;
     const controller = new AbortController();
     active.current = controller;
     setPages([]);
     setIndex(0);
-    setConfirmed(false);
-    setReviewed(false);
+    invalidateReview();
+    setImportedPages(undefined);
     setError("");
-    setProgress("Preparing document…");
+    setProgress(reviewFile ? "Opening fictional review file…" : "Preparing document…");
     // Bound the UI wait; abort the worker and ignore stale replies.
     const timeout = window.setTimeout(() => {
       controller.abort();
@@ -71,18 +100,35 @@ export function DemoDocuments() {
       }
     }, 120_000);
     try {
+      let handoff: ReturnType<typeof decodeHandoff> | undefined;
+      if (reviewFile) {
+        setFile(undefined);
+        if (!reviewFile.size || reviewFile.size > MAX_HANDOFF_BYTES)
+          throw new Error("Invalid review size");
+        handoff = decodeHandoff(await reviewFile.text());
+        if (controller.signal.aborted) return;
+      }
       const engine = await loadEngine();
-      const selected = sample ? await engine.fictionalSample() : file!;
+      const selected = handoff?.original ?? (sample ? await engine.fictionalSample() : file!);
       if (controller.signal.aborted) return;
       setFile(selected);
       const result = await engine.extractDocument(selected, controller.signal, (message) => {
         if (active.current === controller && !controller.signal.aborted) setProgress(message);
       });
-      if (active.current === controller && !controller.signal.aborted) setPages(result);
+      if (active.current === controller && !controller.signal.aborted) {
+        if (handoff) {
+          if (handoff.pages.length !== result.length) throw new Error("Page count mismatch");
+          setKind(handoff.kind);
+          setImportedPages(handoff.pages);
+          setPages(result.map((item, index) => ({ ...item, text: handoff!.pages[index]! })));
+        } else setPages(result);
+      }
     } catch {
       if (active.current === controller && !controller.signal.aborted)
         setError(
-          "Could not extract this document. Use a clear PNG, JPEG or PDF of up to five pages and 8 MB.",
+          reviewFile
+            ? "Could not open this review file. Choose a valid Sevanya fictional review file with its original document."
+            : "Could not extract this document. Use a clear PNG, JPEG or PDF of up to five pages and 8 MB.",
         );
     } finally {
       window.clearTimeout(timeout);
@@ -92,17 +138,75 @@ export function DemoDocuments() {
       }
     }
   };
+  const exportPatientReview = async () => {
+    if (
+      mode !== "patient" ||
+      !fictional ||
+      !file ||
+      !reviewed ||
+      exporting ||
+      !reviewReady(pages, confirmed)
+    )
+      return;
+    const current = revision.current;
+    setExporting(true);
+    setExportError("");
+    try {
+      const payload = encodeHandoff(
+        file.type,
+        new Uint8Array(await file.arrayBuffer()),
+        kind,
+        pages.map((value) => value.text),
+      );
+      if (current !== revision.current) return;
+      downloadLocalReview(payload, HANDOFF_NAME, "application/json");
+    } catch {
+      if (current === revision.current)
+        setExportError("Could not create the review file. Try a smaller original document.");
+    } finally {
+      if (current === revision.current) setExporting(false);
+    }
+  };
+  const exportClinicianReview = () => {
+    if (!clinician || !fictional || !reviewed || !reviewReady(pages, confirmed)) return;
+    const content = [
+      "SEVANYA — FICTIONAL LOCAL CLINICIAN REVIEW",
+      "Not a signed clinical record. Not saved or published to the portal.",
+      "Document type: " + kind,
+      ...pages.map((item, index) => "Page " + (index + 1) + "\n" + item.text),
+    ].join("\n\n");
+    try {
+      downloadLocalReview(content, "sevanya-fictional-clinician-review.txt", "text/plain");
+    } catch {
+      setExportError("Could not download the reviewed text.");
+    }
+  };
   const page = pages[index];
   return (
     <>
-      <PageHeader
-        title="Documents"
-        description="Extract and review text from fictional medical documents."
-      />
+      {!localPortal && (
+        <PageHeader
+          title="Documents"
+          description="Extract and review text from fictional medical documents."
+        />
+      )}
       <div className="mb-5 rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm">
-        <strong>Local document demo only.</strong> Use fictional files only. English printed text is
-        supported. Files and extracted text are processed in this browser session, not uploaded,
-        shared with staff, or saved to the database.
+        {localPortal ? (
+          <>
+            <strong>Local fictional document workflow.</strong> OCR and review happen in this
+            browser. Nothing is uploaded or saved to the portal, and no document is linked to a
+            patient record.
+            {clinician
+              ? " Import a fictional review file received separately, or extract text from a document. Review files are not authenticated clinical records."
+              : " After reviewing, download a review file containing the original document and corrected text to pass to the clinician manually. It is not encrypted. Use fictional documents only."}
+          </>
+        ) : (
+          <>
+            <strong>Local document demo only.</strong> Use fictional files only. English printed
+            text is supported. Files and extracted text are processed in this browser session, not
+            uploaded, shared with staff, or saved to the database.
+          </>
+        )}
       </div>
       <section className="space-y-4 rounded-xl border bg-card p-5">
         <h2 className="font-semibold">Choose a document</h2>
@@ -142,6 +246,31 @@ export function DemoDocuments() {
             <Trash2 /> Clear document
           </Button>
         </div>
+        {clinician && (
+          <div className="rounded-lg border bg-muted/30 p-3">
+            <label className="block text-sm font-medium" htmlFor="patient-review-file">
+              Import a fictional patient review file
+            </label>
+            <input
+              id="patient-review-file"
+              type="file"
+              accept=".json,application/json"
+              className="mt-2 max-w-full text-sm"
+              disabled={!fictional || !!progress}
+              onChange={(event) => {
+                const selected = event.target.files?.[0];
+                event.target.value = "";
+                if (selected && fictional) {
+                  clear();
+                  void run(false, selected);
+                }
+              }}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Uses the original document included in the review file to reopen its pages locally.
+            </p>
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">
           PNG, JPEG or PDF · Up to 8 MB and 5 pages · First extraction may take longer while the
           local model loads.
@@ -163,9 +292,21 @@ export function DemoDocuments() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold">Review extracted document</h2>
             <span className="rounded-full border px-3 py-1 text-sm">
-              {reviewed ? "Reviewed for this session" : "Unverified extraction"}
+              {reviewed
+                ? clinician
+                  ? "Clinician review complete (local)"
+                  : "Reviewed for this session"
+                : importedPages
+                  ? "Imported — review required"
+                  : "Unverified extraction"}
             </span>
           </div>
+          {importedPages && (
+            <p className="rounded-md border p-3 text-sm text-muted-foreground">
+              Imported patient-reviewed text. Check the original independently; the file is not
+              proof of the patient's identity or the accuracy of their review.
+            </p>
+          )}
           <label className="flex flex-wrap items-center gap-3 text-sm">
             Document type
             <select
@@ -173,8 +314,7 @@ export function DemoDocuments() {
               value={kind}
               onChange={(e) => {
                 setKind(e.target.value as DocumentKind);
-                setConfirmed(false);
-                setReviewed(false);
+                invalidateReview();
               }}
             >
               {kinds.map((value) => (
@@ -216,7 +356,9 @@ export function DemoDocuments() {
             </div>
             <div className="min-w-0 space-y-2">
               <label htmlFor="extracted-text" className="text-sm font-medium">
-                Extracted text — edit to correct errors
+                {importedPages
+                  ? "Patient-reviewed text — edit to correct errors"
+                  : "Extracted text — edit to correct errors"}
               </label>
               <Textarea
                 id="extracted-text"
@@ -229,10 +371,15 @@ export function DemoDocuments() {
                       i === index ? { ...value, text: event.target.value } : value,
                     ),
                   );
-                  setConfirmed(false);
-                  setReviewed(false);
+                  invalidateReview();
                 }}
               />
+              {importedPages && (
+                <details className="rounded-md border p-2 text-sm">
+                  <summary className="cursor-pointer">Original imported text</summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words">{importedPages[index]}</p>
+                </details>
+              )}
               <p className="text-xs text-muted-foreground">
                 Compare every page with its original, especially names, numbers and units. OCR can
                 omit or misread text.
@@ -244,8 +391,8 @@ export function DemoDocuments() {
               type="checkbox"
               checked={confirmed}
               onChange={(event) => {
+                invalidateReview();
                 setConfirmed(event.target.checked);
-                setReviewed(false);
               }}
               className="mt-0.5 accent-primary"
             />
@@ -255,13 +402,43 @@ export function DemoDocuments() {
             disabled={!reviewReady(pages, confirmed) || reviewed}
             onClick={() => setReviewed(true)}
           >
-            Mark reviewed for this session
+            {clinician ? "Complete clinician review locally" : "Mark reviewed for this session"}
           </Button>
           {reviewed && (
-            <p role="status" className="text-sm text-primary">
-              Review complete locally. This is not clinical verification. Nothing has been saved or
-              shared.
-            </p>
+            <div className="space-y-3">
+              <p role="status" className="text-sm text-primary">
+                {clinician
+                  ? "Clinician review complete locally. Nothing has been published or saved to the patient's record."
+                  : "Review complete locally. This is not clinical verification. Nothing has been saved or shared."}
+              </p>
+              {mode === "patient" && (
+                <div className="space-y-2">
+                  <Button
+                    variant="outline"
+                    disabled={exporting}
+                    onClick={() => void exportPatientReview()}
+                  >
+                    <Download />{" "}
+                    {exporting ? "Preparing review file…" : "Download review file for clinician"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Downloading creates an unencrypted file with the original and your corrected
+                    text. Share it manually for this fictional test only. The portal does not send
+                    it.
+                  </p>
+                </div>
+              )}
+              {clinician && (
+                <Button variant="outline" onClick={exportClinicianReview}>
+                  <Download /> Download locally reviewed text
+                </Button>
+              )}
+              {exportError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {exportError}
+                </p>
+              )}
+            </div>
           )}
         </section>
       )}
