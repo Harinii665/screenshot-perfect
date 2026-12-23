@@ -565,3 +565,101 @@ it("does not carry a declined slot through a later yes", async () => {
   expect(api.availability).not.toHaveBeenCalled();
   expect(api.book).not.toHaveBeenCalled();
 });
+
+it("rejects a negative Hindi registration confirmation", async () => {
+  const api = services();
+  const state: BookingState = {
+    step: "newConfirm",
+    name: "Test Person",
+    phone: "+12025550101",
+    birthDate: "2000-08-12",
+  };
+  await advanceBooking(state, "नहीं, कन्फर्म मत करें", "Hindi", w, api, now);
+  expect(api.register).not.toHaveBeenCalled();
+});
+it.each(["कन्फर्म", "जी हाँ", "కన్ఫర్మ్", "కన్ఫామ్"])(
+  "registers only after explicit review %s",
+  async (text) => {
+    const api = services();
+    const state: BookingState = {
+      step: "newConfirm",
+      name: "Test Person",
+      phone: "+12025550101",
+      birthDate: "2000-08-12",
+    };
+    expect((await advanceBooking(state, text, "Hindi", w, api, now)).state.step).toBe("doctor");
+    expect(api.register).toHaveBeenCalledTimes(1);
+    expect(api.book).not.toHaveBeenCalled();
+  },
+);
+it.each(["1, Doctor Elena Marsh.", "डॉक्टर एलिना मार्श।", "मुझे डॉक्टर एलिना मार्श से मिलना है।"])(
+  "matches a unique listed doctor %s",
+  async (text) => {
+    const api = services();
+    const state: BookingState = {
+      step: "doctor",
+      patientId: "patient1",
+      doctors: [doctor],
+      offset: 0,
+    };
+    expect((await advanceBooking(state, text, "Hindi", w, api, now)).state.step).toBe("date");
+    expect(
+      (await advanceBooking(state, "2, Doctor Elena Marsh", "English", w, api, now)).state.step,
+    ).toBe("doctor");
+  },
+);
+it.each(["నాకు 25-12-2026 కావాలి.", "25 కావాలి.", "25 दिसंबर।", "25th December", "25."])(
+  "checks a changed date %s",
+  async (text) => {
+    const api = services();
+    const state: BookingState = {
+      step: "date",
+      patientId: "patient1",
+      doctor,
+      preference: { date: "2026-12-22" },
+    };
+    expect((await advanceBooking(state, text, "Hindi", w, api, now)).state.preference?.date).toBe(
+      "2026-12-25",
+    );
+    expect(api.book).not.toHaveBeenCalled();
+  },
+);
+it.each([
+  ["9।", "09:00"],
+  ["3 గంటలకు.", "15:00"],
+  ["दोपहर 3 बजे", "15:00"],
+  ["12.", "12:00"],
+])("uses an available time %s", async (text, label) => {
+  const api = services();
+  const state: BookingState = {
+    step: "slot",
+    patientId: "patient1",
+    doctor,
+    date: "2026-12-22",
+    slots: [{ ...slot, label }],
+    offset: 0,
+  };
+  expect((await advanceBooking(state, text, "Hindi", w, api, now)).state.step).toBe("confirm");
+  expect(api.book).not.toHaveBeenCalled();
+});
+it.each(["నైన్ ఎయిట్ 7654 3210", "नाइन एट 7654 3210"])(
+  "parses local English digit words %s",
+  (text) => expect(parseSpokenPhone(text)).toBe("+919876543210"),
+);
+it.each([
+  "నేను న్యూ పేషెంట్ ని",
+  "nenu new patient ni",
+  "मैं न्यू पेशेंट हूं",
+  "main new patient hoon",
+])("switches to registration %s", async (text) => {
+  const r = await advanceBooking(
+    { step: "phone", name: "Test Person" },
+    text,
+    "Telugu",
+    w,
+    services(),
+    now,
+  );
+  expect(r.state.step).toBe("newName");
+  expect(r.message).toContain("పేషెంట్");
+});

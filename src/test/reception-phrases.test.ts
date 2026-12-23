@@ -42,3 +42,31 @@ it("stops responding when staff accepts a mixed-language transfer", () => {
     handed,
   );
 });
+
+import { stopDraft, socialReply } from "@/lib/reception-phrases";
+it.each([
+  "హలో, రేపు డాక్టర్ అవైలబుల్గా ఉన్నారా?",
+  "कल मॉर्निंग डॉक्टर अवेलेबल है क्या?",
+  "Repu morning doctor available unnara?",
+  "Kal morning doctor available hai kya?",
+  "Is the doctor available tomorrow?",
+  "Naaku appointment book cheyyali.",
+])("routes availability into booking: %s", (text) =>
+  expect(classifyReceptionInput(text, "English")).toBe("booking"),
+);
+it.each([
+  "मुझे रिसेप्शन से बात करनी है।",
+  "I want to talk to human.",
+  "I want to talk to staff.",
+  "స్టాఫ్‌తో మాట్లాడాలి",
+  "Staff se baat karni hai.",
+])("recognises handover %s", (text) =>
+  expect(classifyReceptionInput(text, "English")).toBe("staff"),
+);
+it.each([
+  "I don't want to make an appointment.",
+  "I don't want to book an appointment.",
+  "Mujhe appointment cancel karna hai.",
+  "నాకు అపాయింట్మెంట్ వద్దు",
+])("can stop a draft %s", (text) => expect(stopDraft(text)).toBe(true));
+it("greets in Hindi", () => expect(socialReply("नमस्ते।", "Hindi")).toContain("नमस्ते"));

@@ -135,3 +135,16 @@ it("allows gated Sarvam audio without a Groq key and skips classification", asyn
   expect(mock).toHaveBeenCalledOnce();
   expect(mock.mock.calls[0]?.[0]).toContain("sarvam.ai");
 });
+
+it("requests language detection per audio turn", async () => {
+  mock.mockResolvedValueOnce(Response.json({ transcript: "नमस्ते", language_code: "hi-IN" }));
+  const r = await voiceRequest(
+    new Request("https://example.org/api/sevanya-voice", {
+      method: "POST",
+      headers: { "content-type": "audio/webm", "x-language": "unknown", "x-demo-code": code },
+      body: "clip",
+    }),
+  );
+  expect(await r.json()).toEqual({ text: "नमस्ते", locale: "hi-IN" });
+  expect(mock.mock.calls[0]?.[1].body.get("language_code")).toBe("unknown");
+});

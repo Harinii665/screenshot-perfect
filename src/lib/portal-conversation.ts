@@ -90,9 +90,9 @@ function confirmationWarning(
     English:
       "Our loaded records already show an appointment with this doctor on this date. Confirm only if you need an additional visit. ",
     Hindi:
-      "हमारे उपलब्ध रिकॉर्ड में इस तारीख को इस डॉक्टर के साथ पहले से अपॉइंटमेंट है। अतिरिक्त अपॉइंटमेंट चाहिए तभी पुष्टि करें। ",
+      "हमारी लिस्ट में उसी दिन इसी डॉक्टर के साथ एक अपॉइंटमेंट पहले से है। एक और चाहिए तभी कन्फर्म कीजिए। ",
     Telugu:
-      "మా వద్ద ఉన్న రికార్డులలో ఈ తేదీన ఈ వైద్యునితో ఇప్పటికే అపాయింట్‌మెంట్ ఉంది. అదనపు అపాయింట్‌మెంట్ అవసరమైతే మాత్రమే నిర్ధారించండి. ",
+      "ఆ రోజు అదే డాక్టర్‌తో ఇప్పటికే అపాయింట్‌మెంట్ ఉంది. ఇంకోటి కావాలంటేనే కన్ఫర్మ్ చేయండి. ",
   };
   return warning[lang];
 }
@@ -120,108 +120,108 @@ export type BookingServices = {
 const messages = {
   name: [
     "Please say or type the patient's registered full name. For a new patient, say new patient.",
-    "నమోదైన రోగి పూర్తి పేరు చెప్పండి లేదా టైప్ చేయండి. కొత్త రోగి అయితే కొత్త రోగి అని చెప్పండి.",
-    "मरीज का पंजीकृत पूरा नाम बोलें या लिखें। नए मरीज के लिए नया मरीज बोलें।",
+    "పేషెంట్ పూర్తి పేరు రిజిస్టర్ చేసినట్లుగా చెప్పండి లేదా టైప్ చేయండి. మొదటిసారి అయితే ‘కొత్త పేషెంట్’ అనండి.",
+    "पेशेंट का पूरा नाम बताइए या टाइप कीजिए, जैसा रजिस्ट्रेशन में है। पहली बार आ रहे हैं तो ‘नया पेशेंट’ कहिए।",
   ],
   phone: [
     "Please say or type the registered phone number. For a new patient, say new patient or choose Book with staff.",
-    "నమోదైన ఫోన్ నంబర్ చెప్పండి లేదా టైప్ చేయండి. కొత్త రోగి అయితే కొత్త రోగి అని చెప్పండి లేదా సిబ్బంది సహాయం ఎంచుకోండి.",
-    "पंजीकृत फोन नंबर बोलें या लिखें। नए मरीज के लिए नया मरीज बोलें या स्टाफ की मदद चुनें।",
+    "రిజిస్టర్ చేసిన ఫోన్ నంబర్ చెప్పండి లేదా టైప్ చేయండి. మొదటిసారి అయితే ‘కొత్త పేషెంట్’ అనండి. స్టాఫ్ హెల్ప్ కూడా తీసుకోవచ్చు.",
+    "रजिस्टर्ड फोन नंबर बताइए या टाइप कीजिए। पहली बार आ रहे हैं तो ‘नया पेशेंट’ कहिए। आप स्टाफ की मदद भी ले सकते हैं।",
   ],
   newName: [
     "I can register a new fictional patient. Say or type the full name.",
-    "కొత్త కల్పిత రోగిని నమోదు చేయవచ్చు. పూర్తి పేరు చెప్పండి లేదా టైప్ చేయండి.",
-    "नए काल्पनिक मरीज का पंजीकरण कर सकते हैं। पूरा नाम बोलें या लिखें।",
+    "కొత్త పేషెంట్ రిజిస్ట్రేషన్ చేద్దాం. టెస్ట్ కోసం కల్పిత పూర్తి పేరు చెప్పండి లేదా టైప్ చేయండి.",
+    "चलिए, नए पेशेंट का रजिस्ट्रेशन करते हैं। टेस्ट के लिए कोई काल्पनिक पूरा नाम बताइए या टाइप कीजिए।",
   ],
   newPhone: [
     "Say or type the new patient's phone number. Include the country code for international numbers.",
-    "కొత్త రోగి ఫోన్ నంబర్ చెప్పండి లేదా టైప్ చేయండి.",
-    "नए मरीज का फोन नंबर बोलें या लिखें।",
+    "పేషెంట్ ఫోన్ నంబర్ చెప్పండి లేదా టైప్ చేయండి. ఇంటర్నేషనల్ నంబర్ అయితే కంట్రీ కోడ్ కూడా చెప్పండి.",
+    "पेशेंट का फोन नंबर बताइए या टाइप कीजिए। इंटरनेशनल नंबर हो तो कंट्री कोड भी बताइए।",
   ],
   phoneRetry: [
     "I couldn't recognise a complete phone number. Say the digits individually in one turn, or type a 10-digit Indian number or an international number starting with plus and its country code. For a new patient, say new patient.",
-    "పూర్తి ఫోన్ నంబర్ గుర్తించలేకపోయాను. అంకెలను ఒక్కొక్కటిగా ఒకేసారి చెప్పండి లేదా పూర్తి నంబర్ టైప్ చేయండి. కొత్త రోగి అయితే కొత్త రోగి అని చెప్పండి.",
-    "पूरा फोन नंबर समझ नहीं आया। सभी अंक एक साथ अलग-अलग बोलें या पूरा नंबर देश कोड के साथ लिखें। नए मरीज के लिए नया मरीज बोलें।",
+    "నంబర్ పూర్తిగా వినిపించలేదు. ఒక్కో అంకె నెమ్మదిగా చెప్పండి లేదా పూర్తి నంబర్ టైప్ చేయండి. మొదటిసారి అయితే ‘కొత్త పేషెంట్’ అనండి.",
+    "पूरा नंबर समझ नहीं आया। एक-एक अंक धीरे से बोलिए या पूरा नंबर टाइप कीजिए। पहली बार आ रहे हैं तो ‘नया पेशेंट’ कहिए।",
   ],
   newPhoneRetry: [
     "I couldn't recognise a complete phone number. Say the digits individually in one turn, or type a 10-digit Indian number or an international number starting with plus and its country code.",
-    "పూర్తి ఫోన్ నంబర్ గుర్తించలేకపోయాను. అంకెలను ఒక్కొక్కటిగా ఒకేసారి చెప్పండి లేదా పూర్తి నంబర్ టైప్ చేయండి.",
-    "पूरा फोन नंबर समझ नहीं आया। सभी अंक एक साथ अलग-अलग बोलें या पूरा नंबर देश कोड के साथ लिखें।",
+    "నంబర్ పూర్తిగా వినిపించలేదు. ఒక్కో అంకె నెమ్మదిగా చెప్పండి లేదా పూర్తి నంబర్ టైప్ చేయండి.",
+    "पूरा नंबर समझ नहीं आया। एक-एक अंक धीरे से बोलिए या पूरा नंबर टाइप कीजिए।",
   ],
   newConfirm: [
     "Review the registration details shown on screen. Say confirm to register, or no to enter them again. No record has been created yet.",
-    "స్క్రీన్‌పై నమోదు వివరాలు తనిఖీ చేయండి. నమోదు చేయడానికి నిర్ధారించండి లేదా మళ్లీ వివరాలు ఇవ్వడానికి కాదు చెప్పండి.",
-    "स्क्रीन पर पंजीकरण विवरण जांचें। पंजीकरण के लिए पुष्टि करें बोलें, या दोबारा भरने के लिए नहीं बोलें।",
+    "స్క్రీన్ మీద డీటెయిల్స్ చెక్ చేయండి. రిజిస్టర్ చేయాలంటే ‘కన్ఫర్మ్’ అనండి. మార్చాలంటే ‘కాదు’ అనండి. ఇంకా రిజిస్టర్ కాలేదు.",
+    "स्क्रीन पर डिटेल्स देख लीजिए। रजिस्टर करने के लिए ‘कन्फर्म’ कहिए। कुछ बदलना हो तो ‘नहीं’ कहिए। अभी रजिस्ट्रेशन नहीं हुआ है।",
   ],
   registered: [
     "Patient registered. Registration review is still pending. You can now select a doctor.",
-    "రోగి నమోదు పూర్తయింది. ధృవీకరణ ఇంకా పెండింగ్‌లో ఉంది. వైద్యుడిని ఎంచుకోండి.",
-    "मरीज पंजीकृत हो गया। समीक्षा अभी बाकी है। डॉक्टर चुनें।",
+    "పేషెంట్ రిజిస్ట్రేషన్ అయింది. స్టాఫ్ ఇంకా చెక్ చేయాలి.",
+    "पेशेंट का रजिस्ट्रेशन हो गया है। स्टाफ का रिव्यू अभी बाकी है।",
   ],
   registrationUncertain: [
     "Registration was not confirmed. Ask staff to check the patient directory before trying again.",
-    "నమోదు నిర్ధారణ కాలేదు. మళ్లీ ప్రయత్నించే ముందు సిబ్బందిని రోగి జాబితా తనిఖీ చేయమని అడగండి.",
-    "पंजीकरण की पुष्टि नहीं हुई। फिर प्रयास करने से पहले स्टाफ से मरीज सूची जांचने को कहें।",
+    "రిజిస్ట్రేషన్ అయిందో లేదో తెలియలేదు. మళ్లీ ట్రై చేసే ముందు పేషెంట్ లిస్ట్ చెక్ చేయమని స్టాఫ్‌ని అడగండి.",
+    "रजिस्ट्रेशन हुआ या नहीं, पता नहीं चल पाया। दोबारा कोशिश करने से पहले स्टाफ से पेशेंट लिस्ट चेक करवा लें।",
   ],
   identityRetry: [
     "I couldn't match those details. Please try the registered full name, phone number and date of birth again, or choose Book with staff.",
-    "వివరాలు సరిపోలలేదు. నమోదైన పూర్తి పేరు, ఫోన్ నంబర్, పుట్టిన తేదీ మళ్లీ చెప్పండి లేదా సిబ్బంది సహాయం ఎంచుకోండి.",
-    "विवरण मेल नहीं खाए। पंजीकृत पूरा नाम, फोन नंबर और जन्मतिथि दोबारा बताएं या स्टाफ की मदद चुनें।",
+    "డీటెయిల్స్ మ్యాచ్ కాలేదు. రిజిస్టర్ చేసిన పూర్తి పేరు, ఫోన్ నంబర్, పుట్టిన తేదీ మళ్లీ చెప్పండి లేదా స్టాఫ్ హెల్ప్ తీసుకోండి.",
+    "डिटेल्स मैच नहीं हुईं। रजिस्टर्ड पूरा नाम, फोन नंबर और जन्म की तारीख फिर से बताइए या स्टाफ की मदद लीजिए।",
   ],
   birth: [
     "Now give the date of birth in day-month-year format, for example 12-08-2000.",
-    "ఇప్పుడు పుట్టిన తేదీని రోజు-నెల-సంవత్సరం రూపంలో చెప్పండి లేదా టైప్ చేయండి. ఉదాహరణ 12-08-2000.",
-    "अब जन्म की तारीख दिन-महीना-साल के रूप में बताएं या लिखें। उदाहरण 12-08-2000।",
+    "మీ పుట్టిన తేదీ చెప్పండి. ముందు రోజు, తర్వాత నెల, సంవత్సరం. ఉదాహరణకు 12-08-2000.",
+    "आपकी जन्म की तारीख क्या है? पहले दिन, फिर महीना और साल बताइए। जैसे 12-08-2000।",
   ],
   birthRetry: [
     "I didn't recognise a complete date. Say the day, month name and four-digit year together, for example twelve August two thousand, or type 12-08-2000.",
-    "పూర్తి తేదీ గుర్తించలేకపోయాను. రోజు, నెల పేరు, సంవత్సరాన్ని ఒకేసారి చెప్పండి లేదా DD-MM-YYYY రూపంలో టైప్ చేయండి.",
-    "पूरी तारीख समझ नहीं आई। दिन, महीने का नाम और चार अंकों का साल एक साथ बोलें, या DD-MM-YYYY में लिखें।",
+    "పుట్టిన తేదీ పూర్తిగా అర్థం కాలేదు. రోజు, నెల పేరు, సంవత్సరం కలిపి చెప్పండి లేదా 12-08-2000 లాగా టైప్ చేయండి.",
+    "पूरी तारीख समझ नहीं आई। दिन, महीने का नाम और साल साथ में बोलिए या 12-08-2000 की तरह टाइप कीजिए।",
   ],
   staff: [
     "I couldn't safely match or continue this booking. Please use Book with staff. No appointment has been confirmed.",
-    "బుకింగ్‌ను సురక్షితంగా కొనసాగించలేకపోయాను. సిబ్బంది సహాయంతో బుక్ చేయండి. అపాయింట్‌మెంట్ నిర్ధారించబడలేదు.",
-    "मैं सुरक्षित रूप से बुकिंग जारी नहीं रख सका। स्टाफ की मदद से बुक करें। अपॉइंटमेंट की पुष्टि नहीं हुई है।",
+    "బుకింగ్ ఇక్కడ కొనసాగించలేకపోతున్నాను. స్టాఫ్ హెల్ప్ తీసుకోండి. అపాయింట్‌మెంట్ కన్ఫర్మ్ కాలేదు.",
+    "बुकिंग आगे नहीं बढ़ पा रही है। स्टाफ की मदद लीजिए। अपॉइंटमेंट कन्फर्म नहीं हुआ है।",
   ],
   doctor: [
     "Choose a doctor by number or exact name. Say more for the next options.",
-    "వైద్యుడి సంఖ్య లేదా పేరు చెప్పండి. మరిన్ని ఎంపికల కోసం మరిన్ని అని చెప్పండి.",
-    "डॉक्टर का नंबर या पूरा नाम बताएं। अगले विकल्पों के लिए और बोलें।",
+    "లిస్ట్‌లో డాక్టర్ నంబర్ లేదా పూర్తి పేరు చెప్పండి. ఇంకా పేర్లు వినాలంటే ‘ఇంకా’ అనండి.",
+    "लिस्ट में डॉक्टर का नंबर या पूरा नाम बताइए। बाकी नाम सुनने के लिए ‘और’ कहिए।",
   ],
   date: [
     "Which date? Say today, tomorrow, or enter a date as DD-MM-YYYY.",
-    "ఏ తేదీ కావాలి? ఈరోజు, రేపు లేదా రోజు-నెల-సంవత్సరం చెప్పండి.",
-    "किस तारीख को? आज, कल या दिन-महीना-साल बताएं।",
+    "ఏ రోజుకి కావాలి? ‘ఈరోజు’, ‘రేపు’ అని చెప్పండి లేదా రోజు-నెల-సంవత్సరం టైప్ చేయండి.",
+    "किस दिन का अपॉइंटमेंट चाहिए? ‘आज’ या ‘कल’ कहिए या दिन-महीना-साल टाइप कीजिए।",
   ],
   unavailable: [
     "No available time was found for that date. Choose another date.",
-    "ఆ తేదీన సమయం అందుబాటులో లేదు. మరో తేదీ ఎంచుకోండి.",
-    "उस तारीख को समय उपलब्ध नहीं है। कोई दूसरी तारीख चुनें।",
+    "ఆ రోజు ఖాళీ స్లాట్స్ లేవు. ఇంకో తేదీ చెప్పగలరా?",
+    "उस दिन कोई स्लॉट खाली नहीं है। कोई और तारीख बताइए।",
   ],
   slot: [
     "Choose a listed time by its number or 24-hour time. Say more for additional times.",
-    "సమయాన్ని సంఖ్య లేదా 24 గంటల సమయంతో ఎంచుకోండి. మరిన్ని సమయాల కోసం మరిన్ని అని చెప్పండి.",
-    "समय का नंबर या 24 घंटे का समय बताएं। अन्य समय के लिए और बोलें।",
+    "స్లాట్ నంబర్ లేదా టైమ్ చెప్పండి. ఇంకా స్లాట్స్ వినాలంటే ‘ఇంకా’ అనండి.",
+    "स्लॉट का नंबर या टाइम बताइए। बाकी स्लॉट सुनने के लिए ‘और’ कहिए।",
   ],
   confirm: [
     "Say confirm or yes to book; say no to choose another date. Nothing is booked yet.",
-    "బుక్ చేయడానికి అవును లేదా నిర్ధారించండి అని చెప్పండి. మరో తేదీకి కాదు అని చెప్పండి. ఇంకా బుక్ కాలేదు.",
-    "बुक करने के लिए हाँ या पुष्टि करें बोलें। दूसरी तारीख के लिए नहीं बोलें। अभी बुक नहीं हुआ है।",
+    "ఇంకా బుక్ కాలేదు. బుక్ చేయాలంటే ‘అవును’ లేదా ‘కన్ఫర్మ్’ అనండి. తేదీ మార్చాలంటే ‘కాదు’ అనండి.",
+    "अभी बुकिंग नहीं हुई है। बुक करने के लिए ‘कन्फर्म’ कहिए। तारीख बदलने के लिए ‘नहीं’ कहिए।",
   ],
   booked: [
     "Your appointment has been booked successfully.",
-    "మీ అపాయింట్‌మెంట్ విజయవంతంగా బుక్ అయింది.",
-    "आपका अपॉइंटमेंट सफलतापूर्वक बुक हो गया है।",
+    "మీ అపాయింట్‌మెంట్ బుక్ అయింది.",
+    "आपका अपॉइंटमेंट बुक हो गया है।",
   ],
   uncertain: [
     "Booking could not be confirmed. Ask staff to check the appointments list before attempting another booking.",
-    "బుకింగ్ నిర్ధారణ కాలేదు. మళ్లీ బుక్ చేయడానికి ముందు సిబ్బందిని అపాయింట్‌మెంట్ల జాబితా తనిఖీ చేయమని అడగండి.",
-    "बुकिंग की पुष्टि नहीं हो सकी। दोबारा बुक करने से पहले स्टाफ से अपॉइंटमेंट सूची जांचने को कहें।",
+    "బుకింగ్ కన్ఫర్మ్ అయిందో లేదో తెలియలేదు. మళ్లీ ట్రై చేసే ముందు స్టాఫ్‌తో అపాయింట్‌మెంట్స్ లిస్ట్ చెక్ చేయించండి.",
+    "बुकिंग हुई या नहीं, पता नहीं चल पाया। दोबारा कोशिश करने से पहले स्टाफ से अपॉइंटमेंट लिस्ट चेक करवा लें।",
   ],
   retry: [
     "That time could not be booked. Choose another date or ask staff.",
-    "ఆ సమయం బుక్ కాలేదు. మరో తేదీ ఎంచుకోండి లేదా సిబ్బంది సహాయం పొందండి.",
-    "वह समय बुक नहीं हो सका। दूसरी तारीख चुनें या स्टाफ से मदद लें।",
+    "ఆ స్లాట్ బుక్ కాలేదు. ఇంకో తేదీ చెప్పండి లేదా స్టాఫ్ హెల్ప్ తీసుకోండి.",
+    "वो स्लॉट बुक नहीं हुआ। कोई और तारीख बताइए या स्टाफ की मदद लीजिए।",
   ],
 } as const;
 function msg(key: keyof typeof messages, lang: Language) {
@@ -264,6 +264,16 @@ const yes = [
   "yes",
   "confirm",
   "yes confirm",
+  "కన్ఫర్మ్",
+  "కన్ఫామ్",
+  "కన్ఫర్మ్ చేయండి",
+  "कन्फर्म",
+  "कंफर्म",
+  "कन्फर्म करें",
+  "जी हाँ",
+  "जी हां",
+  "हाँ सही है",
+  "హా కన్ఫర్మ్",
   "yes please",
   "అవును",
   "నిర్ధారించండి",
@@ -272,9 +282,10 @@ const yes = [
   "पुष्टि करें",
 ];
 const no = ["no", "no thanks", "కాదు", "లేదు", "नहीं", "नही"];
-const more = ["more", "next", "మరిన్ని", "और", "अगला"];
+const more = ["ఇంకా", "more", "next", "మరిన్ని", "और", "अगला"];
 const newPatient = [
   "new patient",
+  "నేను న్యూ పేషెంట్ ని",
   "i am a new patient",
   "i am new patient",
   "i am a first time patient",
@@ -292,12 +303,28 @@ const newPatient = [
   "i am new to this hospital",
   "naya mareez",
   "naya patient",
+  "main new patient hoon",
+  "main new patient hun",
   "main naya patient hoon",
   "main nayi patient hoon",
   "kotha rogi",
   "kotta rogi",
   "nenu kotha patient",
   "nenu kotta patient",
+  "న్యూ పేషెంట్",
+  "నేను న్యూ పేషెంట్",
+  "నేను న్యూ పేషెంట్ని",
+  "నేను కొత్త పేషెంట్ ని",
+  "నేను new patient ని",
+  "nenu new patient ni",
+  "nenu new patient",
+  "new patient ni",
+  "न्यू पेशेंट",
+  "मैं न्यू पेशेंट हूँ",
+  "मैं न्यू पेशेंट हूं",
+  "मैं नया पेशेंट हूं",
+  "मैं नई पेशेंट हूं",
+  "मैं new patient हूं",
   "కొత్త రోగి",
   "నేను కొత్త రోగిని",
   "కొత్త పేషెంట్",
@@ -403,9 +430,9 @@ function datePrompt(preference: BookingPreference | undefined, lang: Language) {
       English:
         "You requested this date. Say yes to check times, or give a different date. Say any time to remove the time-of-day preference.",
       Telugu:
-        "ఈ తేదీని కోరారు. సమయాలు చూడటానికి అవును చెప్పండి లేదా మరో తేదీ చెప్పండి. ఏ సమయమైనా అని చెప్పి సమయ ప్రాధాన్యతను తొలగించండి.",
+        "ఆ రోజు స్లాట్స్ చెక్ చేయాలంటే ‘అవును’ అనండి లేదా ఇంకో తేదీ చెప్పండి. టైమ్ ఏదైనా సరే అయితే ‘ఏ సమయమైనా’ అనండి.",
       Hindi:
-        "आपने यह तारीख मांगी थी। समय देखने के लिए हाँ बोलें या दूसरी तारीख बताएं। किसी भी समय बोलकर समय की पसंद हटाएं।",
+        "इस तारीख के स्लॉट देखने के लिए ‘हाँ’ कहिए या दूसरी तारीख बताइए। कोई भी टाइम चलेगा तो ‘किसी भी समय’ कहिए।",
     }[lang]
   );
 }
@@ -494,6 +521,74 @@ function repeatBookingPrompt(state: State, w: PortalWorkspace, lang: Language) {
     default:
       return msg(state.step, lang);
   }
+}
+
+// Keep shorthand dates out of birth-date and identity parsing.
+function visitDate(text: string, today: string, allowDay: boolean) {
+  const clean = normalized(text)
+    .replace(/^(?:నాకు|मुझे|i want|on) /u, "")
+    .replace(/ (?:కావాలి|को(?: अपॉइंटमेंट चाहिए)?|चाहिए)$/u, "")
+    .replace(/(\d)(?:th|st|nd|rd)\b/u, "$1");
+  const full = parseBookingDate(clean);
+  if (full) return full;
+  if (allowDay && /^\d{1,2}$/.test(clean))
+    return parseBookingDate(today.slice(0, 8) + clean.padStart(2, "0"));
+  if (!/^\d{1,2} [\p{L}\p{M}]+$/u.test(clean)) return "";
+  const year = Number(today.slice(0, 4));
+  const candidate = parseBookingDate(clean + " " + year);
+  return candidate && candidate.slice(5, 7) < today.slice(5, 7)
+    ? parseBookingDate(clean + " " + (year + 1))
+    : candidate;
+}
+function clockRequest(text: string, allowBare: boolean) {
+  const s = normalized(text)
+    .replace(/^(?:at|मुझे|నాకు) /u, "")
+    .replace(/ (?:का स्लॉट चाहिए|కావాలి)$/u, "");
+  const m =
+    /^(?:(दोपहर|शाम|सुबह|మధ్యాహ్నం|ఉదయం|సాయంత్రం) )?(\d{1,2})(?::([0-5]\d))? *(am|pm|గంటలకు|बजे|o clock)?$/u.exec(
+      s,
+    );
+  if (!m || (!allowBare && !m[1] && !m[3] && !m[4])) return;
+  const hour = Number(m[2]);
+  const suffix = m[1] || m[4] || "";
+  if (hour > 23 || (suffix && (hour > 12 || hour === 0))) return;
+  const pm = ["दोपहर", "शाम", "మధ్యాహ్నం", "సాయంత్రం", "pm"].includes(suffix);
+  const am = ["ఉదయం", "सुबह", "am"].includes(suffix);
+  const hours = pm
+    ? [(hour % 12) + 12]
+    : am
+      ? [hour % 12]
+      : hour > 0 && hour < 12 && !m[3] && !m[2]!.startsWith("0")
+        ? [hour, hour + 12]
+        : [hour];
+  return hours.map((h) => String(h).padStart(2, "0") + ":" + (m[3] ?? "00"));
+}
+function matchDoctor(text: string, state: Extract<State, { step: "doctor" }>) {
+  const input = commandText(text)
+    .replace(/^(?:i want to see |मुझे |నాకు )/u, "")
+    .replace(/(?: से मिलना है| గారిని కలవాలి)$/u, "");
+  const combined = /^(\d+) (.+)$/u.exec(input);
+  const short = (s: string) => s.replace(/^(?:dr|doctor|डॉक्टर|డాక్టర్) /u, "");
+  const aliases: Record<string, string> = {
+    "एलिना मार्श": "elena marsh",
+    "एलेना मार्श": "elena marsh",
+    "ఎలెనా మార్ష్": "elena marsh",
+    "ఎలీనా మార్ష్": "elena marsh",
+    "फ्रेया लिंडक्विस्ट": "freya lindqvist",
+    "ఫ్రేయా లిండ్క్విస్ట్": "freya lindqvist",
+    "हाना कोबायाशी": "hana kobayashi",
+    "హానా కొబయాషి": "hana kobayashi",
+    "मिगेल सांतोस": "miguel santos",
+    "మిగెల్ శాంటోస్": "miguel santos",
+  };
+  const name = short(combined?.[2] ?? input);
+  const found = state.doctors.filter(
+    (d) => short(commandText(d.name)) === (Object.hasOwn(aliases, name) ? aliases[name] : name),
+  );
+  const index = choice(combined?.[1] ?? text);
+  const numbered = index >= 0 && index < pageSize ? state.doctors[state.offset + index] : undefined;
+  if (combined) return found.length === 1 && numbered === found[0] ? numbered : undefined;
+  return numbered ?? (found.length === 1 ? found[0] : undefined);
 }
 
 export async function advanceBooking(
@@ -614,6 +709,15 @@ export async function advanceBooking(
   };
   if (
     [
+      "i want another doctor",
+      "i will see another doctor",
+      "can i see another doctor",
+      "दूसरे डॉक्टर से मिलना है",
+      "मुझे दूसरे डॉक्टर से मिलना है",
+      "मुझे डॉक्टर चेंज करना है",
+      "mujhe doctor change karna hai",
+      "naaku vere doctor kavali",
+      "నాకు వేరే డాక్టర్ కావాలి",
       "change doctor",
       "another doctor",
       "different doctor",
@@ -649,7 +753,11 @@ export async function advanceBooking(
       "time badlo",
     ].includes(command);
     const correction = requestedTime(text);
-    if (differentTime || correction || (state.step === "confirm" && parseBookingDate(text))) {
+    if (
+      differentTime ||
+      correction ||
+      (state.step === "confirm" && (visitDate(text, today, false) || clockRequest(text, false)))
+    ) {
       return advanceBooking(
         {
           step: "date",
@@ -778,14 +886,7 @@ export async function advanceBooking(
         };
         return reply(next, doctorPrompt(next, lang));
       }
-      const index = choice(text);
-      const named = state.doctors.filter((d) => normalized(d.name) === value);
-      const doctor =
-        index >= 0 && index < pageSize
-          ? state.doctors[state.offset + index]
-          : named.length === 1
-            ? named[0]
-            : undefined;
+      const doctor = matchDoctor(text, state);
       return doctor
         ? reply(
             { step: "date", patientId: state.patientId, doctor },
@@ -798,11 +899,12 @@ export async function advanceBooking(
       const anyTime = ["any time", "anytime", "ఏ సమయమైనా", "किसी भी समय"].includes(
         commandText(text),
       );
+      const clocks = clockRequest(text, false);
       const date =
         fresh.date ||
-        parseBookingDate(text) ||
-        (isYes(value) || anyTime || fresh.period ? state.preference?.date : undefined);
-      const period = anyTime ? undefined : (fresh.period ?? state.preference?.period);
+        visitDate(text, today, true) ||
+        (isYes(value) || anyTime || clocks || fresh.period ? state.preference?.date : undefined);
+      const period = anyTime || clocks ? undefined : (fresh.period ?? state.preference?.period);
       if (!date && (anyTime || fresh.period)) {
         const preference = period ? { period } : {};
         return reply({ ...state, preference }, datePrompt(preference, lang));
@@ -824,14 +926,27 @@ export async function advanceBooking(
           result.days
             .find((d) => d.date === date)
             ?.slots.filter((s) => s.available && Date.parse(s.startsAt) > now.getTime()) ?? [];
-        const slots = period ? available.filter((s) => inPeriod(s, period)) : available;
+        const slots = clocks
+          ? available.filter((s) => clocks.includes(s.label))
+          : period
+            ? available.filter((s) => inPeriod(s, period))
+            : available;
+        if (clocks && !slots.length)
+          return reply(
+            proposed,
+            {
+              English: "That time isn't available. Try another time or say any time.",
+              Telugu: "ఆ టైమ్‌కి స్లాట్ లేదు. ఇంకో టైమ్ చెప్పండి లేదా ‘ఏ సమయమైనా’ అనండి.",
+              Hindi: "उस टाइम पर स्लॉट नहीं है। दूसरा टाइम बताइए या ‘किसी भी समय’ कहिए।",
+            }[lang],
+          );
         if (!slots.length) {
           const unavailable =
             available.length && period
               ? {
                   English: "No available times match your preferred time of day.",
-                  Telugu: "మీరు కోరిన సమయానికి ఖాళీలు లేవు.",
-                  Hindi: "आपके पसंदीदा समय में कोई स्लॉट उपलब्ध नहीं है।",
+                  Telugu: "మీరు అడిగిన టైమ్‌లో ఖాళీ స్లాట్స్ లేవు.",
+                  Hindi: "आपके बताए टाइम पर कोई स्लॉट खाली नहीं है।",
                 }[lang]
               : msg("unavailable", lang);
           return reply(proposed, unavailable + " " + datePrompt(preference, lang));
@@ -859,8 +974,8 @@ export async function advanceBooking(
       const fresh = preferenceFrom(requestedTime(text) ?? text, today);
       if (
         fresh.date ||
-        fresh.period ||
-        parseBookingDate(text) ||
+        (fresh.period && !clockRequest(text, false)) ||
+        visitDate(text, today, false) ||
         ["any time", "anytime", "ఏ సమయమైనా", "किसी भी समय"].includes(commandText(text))
       ) {
         return advanceBooking(
@@ -885,10 +1000,14 @@ export async function advanceBooking(
         return reply(next, slotPrompt(next, lang));
       }
       const index = choice(text);
+      const clocks = clockRequest(text, true);
+      const matches = state.slots.filter((s) => clocks?.includes(s.label));
       const slot =
         index >= 0 && index < pageSize
           ? state.slots[state.offset + index]
-          : state.slots.find((s) => s.label === value);
+          : matches.length === 1
+            ? matches[0]
+            : undefined;
       if (!slot) return reply(state, slotPrompt(state, lang));
       const next = {
         step: "confirm",

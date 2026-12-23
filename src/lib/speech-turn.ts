@@ -17,13 +17,14 @@ export function startSpeechTurn(
   now: number,
   language: "English" | "Telugu" | "Hindi" = "English",
   extended = false,
+  multilingual = false,
 ): SpeechTurn {
   return {
     started: now,
     voicedFrames: 0,
     lastVoice: now,
     heard: false,
-    indic: language !== "English",
+    indic: multilingual || language !== "English",
     extended,
   };
 }

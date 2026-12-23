@@ -11,7 +11,7 @@ const normalize = (s: string) =>
     .trim();
 const polite = (s: string) =>
   normalize(s)
-    .replace(/^(?:hello|hi|namaste|नमस्ते|నమస్కారం) /u, "")
+    .replace(/^(?:hello|hi|namaste|హలో|हेलो|नमस्ते|నమస్కారం) /u, "")
     .replace(/^(?:please|कृपया|దయచేసి) /u, "")
     .replace(/ (?:please|ji|जी|అండి)$/u, "");
 export const dayTerms = {
@@ -19,8 +19,8 @@ export const dayTerms = {
   tomorrow: ["tomorrow", "kal", "repu", "రేపు", "कल"],
 };
 export const periodTerms = {
-  morning: ["morning", "ఉదయం", "పొద్దున", "udayam", "subah", "सुबह"],
-  afternoon: ["afternoon", "మధ్యాహ్నం", "madhyanam", "dopahar", "दोपहर"],
+  morning: ["morning", "ఉదయం", "మార్నింగ్", "मॉर्निंग", "పొద్దున", "udayam", "subah", "सुबह"],
+  afternoon: ["afternoon", "మధ్యాహ్నం", "ఆఫ్టర్నూన్", "आफ्टरनून", "madhyanam", "dopahar", "दोपहर"],
   evening: ["evening", "సాయంత్రం", "sayantram", "shaam", "शाम"],
 } satisfies Record<string, string[]>;
 const days = Object.values(dayTerms).flat();
@@ -58,12 +58,15 @@ function withoutTime(s: string) {
 }
 const requests: Record<Exclude<DemoIntent, "unknown">, readonly RegExp[]> = {
   booking: [
+    /^(?:(?:is |are )?(?:a |the )?doctors? available(?: hai kya| unnara| unara)?|डॉक्टर (?:अवेलेबल|available|उपलब्ध)(?: है| हैं)?(?: क्या)?|డాక్టర్ (?:అవైలబుల్ ?గా|అవైలబుల్|available|అందుబాటులో) ఉన్నారా)$/u,
+    /^(?:నాకు )?(?:అపాయింట్మెంట్|appointment) (?:బుక్|book) చేయాలి$/u,
+    /^(?:मुझे )?(?:अपॉइंटमेंट|appointment) (?:बुक|book) करना है$/u,
     /^(?:can i|could i|may i|i want to|i would like to|i d like to) (?:see (?:a|the) doctor|(?:get|make|book|schedule|have) (?:a |an )?(?:doctor s |doctor |new )?(?:appointment|consultation|visit))$/u,
     /^(?:(?:could|can) you )?(?:book|schedule|arrange)(?: me)? (?:an? )?(?:appointment|consultation|visit)(?: for me)?$/u,
     /^(?:i need|i want|i d like) (?:an? )?(?:appointment|consultation)$/u,
     /^(?:kya )?(?:mujhe )?(?:doctor (?:ka |se )?)?appointment (?:milega|milegi|mil sakta hai|mil sakti hai|chahiye|book karna hai|book kar do)$/u,
     /^(?:क्या )?(?:मुझे )?(?:डॉक्टर (?:का |से )?)?(?:appointment|अपॉइंटमेंट|अप्वॉइंटमेंट|अपॉइंटमेन्ट) (?:मिलेगा|मिलेगी|मिल सकता है|मिल सकती है|चाहिए|बुक करना है|बुक कर दो)$/u,
-    /^(?:naaku |naku )?(?:doctor )?appointment (?:unda|undaa|kavali|kaavali|book cheyandi|dorukutunda)$/u,
+    /^(?:naaku |naku )?(?:doctor )?appointment (?:unda|undaa|kavali|kaavali|book cheyyali|book cheyali|book cheyandi|dorukutunda)$/u,
     /^(?:నాకు )?(?:డాక్టర్ )?(?:appointment|అపాయింట్మెంట్) (?:ఉందా|కావాలి|బుక్ చేయండి|దొరుకుతుందా)$/u,
   ],
   hours: [
@@ -71,6 +74,7 @@ const requests: Record<Exclude<DemoIntent, "unknown">, readonly RegExp[]> = {
     /^(?:clinic|hospital|क्लिनिक|हॉस्पिटल|క్లినిక్|హాస్పిటల్) (?:timings (?:kya hai|enti|क्या है|ఏంటి)|kab khulta hai|eppudu terustaru|कब बंद होता है|ఎప్పుడు మూస్తారు)$/u,
   ],
   staff: [
+    /^(?:i (?:want|need) to (?:speak|talk) to (?:a |the )?(?:human|person|receptionist|staff)|(?:मुझे )?(?:रिसेप्शन|रिसेप्शनिस्ट|स्टाफ|staff) से बात करनी है|(?:నాకు )?(?:రిసెప్షనిస్ట్|స్టాఫ్|రిసెప్షన్|staff) ?తో మాట్లాడాలి|(?:mujhe )?(?:staff|receptionist) se baat karni hai)$/u,
     /^(?:(?:can|could|may) i (?:speak|talk) to (?:a |the )?(?:human|person|receptionist|staff)|connect me (?:to|with) (?:the |a )?(?:receptionist|human|staff)|receptionist se baat karni hai|staff se baat karni hai|staff tho matladali|receptionist tho matladali|स्टाफ से बात करनी है|రిసెప్షనిస్ట్ తో మాట్లాడాలి|స్టాఫ్ తో మాట్లాడాలి)$/u,
   ],
   callback: [
@@ -91,9 +95,10 @@ export function socialReply(text: string, lang: Language) {
   if (["hi", "hello", "namaste", "namaskaram", "नमस्ते", "నమస్కారం", "హలో", "हेलो"].includes(s))
     return {
       English: "Hello! Would you like clinic hours, a new appointment, or help from staff?",
-      Hindi: "नमस्ते! क्लिनिक का समय जानना है, नया अपॉइंटमेंट लेना है या स्टाफ से बात करनी है?",
+      Hindi:
+        "नमस्ते! क्लिनिक की टाइमिंग्स जाननी हैं, नया अपॉइंटमेंट लेना है या स्टाफ से बात करनी है?",
       Telugu:
-        "నమస్కారం! క్లినిక్ సమయాలు తెలుసుకోవాలా, అపాయింట్మెంట్ కావాలా, లేక సిబ్బందితో మాట్లాడాలా?",
+        "హలో! క్లినిక్ టైమింగ్స్ తెలుసుకోవాలా, అపాయింట్‌మెంట్ కావాలా లేదా స్టాఫ్‌తో మాట్లాడాలా?",
     }[lang];
   if (["thanks", "thank you", "dhanyavad", "धन्यवाद", "ధన్యవాదాలు"].includes(s))
     return {
@@ -113,5 +118,12 @@ export function skipReceptionModel(text: string) {
     /(?:^| )(?:no|not|never|don t|dont|do not|cancel|cancelled|cancellation|reschedule|change|or|and|nahi|nahin|mat|ya|aur|radd|नहीं|नही|मत|या|और|रद्द|बदलना|vaddu|vaddhu|ledu|kaadu|వద్దు|లేదు|కాదు|మరియు|లేదా|రద్దు)(?: |$)/u.test(
       s,
     )
+  );
+}
+
+// Applies only to an unfinished request. This never cancels a saved visit.
+export function stopDraft(text: string) {
+  return /^(?:(?:i )?(?:don't|don t|dont|do not) want (?:to (?:make|book) )?(?:an? |this )?appointment|(?:stop|cancel|forget)(?: (?:this |the |my )?(?:appointment|booking))?|never mind|mujhe appointment (?:cancel karna hai|nahi chahiye)|(?:मुझे )?(?:अपॉइंटमेंट|बुकिंग|appointment) (?:नहीं (?:चाहिए|करना है)|कैंसल (?:करें|करना है)|रद्द करें)|(?:నాకు )?(?:అపాయింట్మెంట్|బుకింగ్|appointment) (?:వద్దు|క్యాన్సిల్ చేయండి)|(?:naaku )?(?:appointment|booking) vaddu)$/u.test(
+    polite(text),
   );
 }

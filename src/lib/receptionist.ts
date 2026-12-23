@@ -80,8 +80,8 @@ export function greetingFor(profile: ClinicProfile, language: Language): string 
   if (custom) return custom.replaceAll("{clinic}", localized);
   return {
     English: `Hello! Thank you for calling ${localized}. I'm Sevanya, your virtual receptionist. How may I assist you?`,
-    Telugu: `నమస్కారం! ${localized}కు ఫోన్ చేసినందుకు ధన్యవాదాలు. నేను సేవన్య, మీ వర్చువల్ రిసెప్షనిస్ట్‌ని. మీకు ఎలా సహాయపడగలను?`,
-    Hindi: `नमस्कार! ${localized} में कॉल करने के लिए धन्यवाद। मैं सेवान्या, आपकी वर्चुअल रिसेप्शनिस्ट हूँ। मैं आपकी कैसे मदद कर सकती हूँ?`,
+    Telugu: `హలో! ${localized}కి కాల్ చేసినందుకు థాంక్స్. నేను సేవన్య, మీ వర్చువల్ రిసెప్షనిస్ట్‌ని. మీకు ఎలా హెల్ప్ చేయగలను?`,
+    Hindi: `हेलो! ${localized} में कॉल करने के लिए शुक्रिया। मैं सेवान्या, आपकी वर्चुअल रिसेप्शनिस्ट हूँ। कैसे मदद कर सकती हूँ?`,
   }[language];
 }
 const dayNames: Record<Language, readonly string[]> = {
@@ -118,8 +118,8 @@ export function hoursReply(profile: ClinicProfile, language: Language): string {
 }
 const resumeMessages: Record<Language, string> = {
   English: "Thank you for waiting. The receptionist is unavailable. I can continue helping or you can request a callback.",
-  Telugu: "వేచి ఉన్నందుకు ధన్యవాదాలు. రిసెప్షనిస్ట్ ప్రస్తుతం అందుబాటులో లేరు. నేను సహాయం కొనసాగించగలను లేదా మీరు తిరిగి కాల్ చేయమని అడగవచ్చు.",
-  Hindi: "प्रतीक्षा करने के लिए धन्यवाद। रिसेप्शनिस्ट अभी उपलब्ध नहीं हैं। मैं मदद जारी रख सकती हूँ या आप वापस कॉल करने का अनुरोध कर सकते हैं।",
+  Telugu: "వెయిట్ చేసినందుకు థాంక్స్. రిసెప్షనిస్ట్ ఇంకా బిజీగా ఉన్నారు. నేను హెల్ప్ చేయనా? లేదా మీకు కాల్ బ్యాక్ కావాలా?",
+  Hindi: "इंतज़ार करने के लिए शुक्रिया। रिसेप्शनिस्ट अभी बिज़ी हैं। मैं मदद करूँ या आपको कॉलबैक चाहिए?",
 };
 
 function aiMessage(language: Language, text: string): DemoCall["messages"][number] {
@@ -243,18 +243,18 @@ const replies: Record<Language, Record<"staff" | "callback" | "booking" | "unava
     unknown: "I can only demonstrate opening hours, demo appointment booking, staff transfer and callback requests. For anything else, please contact the clinic directly.",
   },
   Telugu: {
-    booking: "డెమో అపాయింట్‌మెంట్ కోసం వైద్యుడిని, తేదీని, సమయాన్ని ఎంచుకుని బుకింగ్‌ను నిర్ధారించండి.",
-    staff: "డెమో రిసెప్షనిస్ట్‌కు కాల్ బదిలీ చేయడానికి ప్రయత్నిస్తాను.",
-    callback: "ఈ డెమో సెషన్‌లో తిరిగి కాల్ చేయాలనే అభ్యర్థన నమోదు చేయబడింది.",
-    unavailable: "ఈ డెమో క్లినిక్ సెట్టింగుల్లో ఆ ఎంపిక అందుబాటులో లేదు.",
-    unknown: "ఈ డెమోలో క్లినిక్ సమయాలు, డెమో అపాయింట్‌మెంట్లు, సిబ్బందికి బదిలీ, తిరిగి కాల్ అభ్యర్థనలు మాత్రమే చూపగలను. ఇతర విషయాలకు క్లినిక్‌ను నేరుగా సంప్రదించండి.",
+    booking: "డెమో ఫారమ్‌లో డాక్టర్, తేదీ, ఖాళీ స్లాట్ ఎంచుకుని బుకింగ్ కన్ఫర్మ్ చేయండి.",
+    staff: "డెమో రిసెప్షనిస్ట్‌కి కాల్ ట్రాన్స్‌ఫర్ చేయడానికి ట్రై చేస్తున్నాను. ఒక్క నిమిషం.",
+    callback: "మీ కాల్ బ్యాక్ రిక్వెస్ట్ ఈ డెమో సెషన్‌లో మాత్రమే సేవ్ అయింది.",
+    unavailable: "ఈ డెమో క్లినిక్‌లో ఆ ఆప్షన్ ఆఫ్‌లో ఉంది.",
+    unknown: "ఈ డెమోలో టైమింగ్స్, అపాయింట్‌మెంట్, స్టాఫ్‌తో మాట్లాడటం లేదా కాల్ బ్యాక్ కోసం హెల్ప్ చేయగలను. ఇంకేదైనా కావాలంటే క్లినిక్‌కి కాల్ చేయండి.",
   },
   Hindi: {
-    booking: "डेमो अपॉइंटमेंट के लिए डॉक्टर, तारीख और समय चुनकर बुकिंग की पुष्टि करें।",
-    staff: "मैं डेमो रिसेप्शनिस्ट से संपर्क करने का प्रयास करूँगी। कृपया प्रतीक्षा करें।",
-    callback: "इस डेमो सत्र में आपके कॉलबैक का अनुरोध दर्ज हो गया है।",
-    unavailable: "डेमो क्लिनिक की सेटिंग में यह विकल्प बंद है।",
-    unknown: "इस डेमो में मैं केवल खुलने का समय, डेमो अपॉइंटमेंट, स्टाफ से संपर्क और कॉलबैक दिखा सकती हूँ। अन्य बातों के लिए सीधे क्लिनिक से संपर्क करें।",
+    booking: "डेमो फ़ॉर्म में डॉक्टर, तारीख और खाली स्लॉट चुनकर बुकिंग कन्फर्म कीजिए।",
+    staff: "मैं डेमो रिसेप्शनिस्ट को कॉल ट्रांसफर करने की कोशिश कर रही हूँ। एक पल रुकिए।",
+    callback: "आपकी कॉलबैक रिक्वेस्ट सिर्फ़ इस डेमो सेशन में सेव हुई है।",
+    unavailable: "इस डेमो क्लिनिक में ये ऑप्शन बंद है।",
+    unknown: "इस डेमो में मैं टाइमिंग्स, अपॉइंटमेंट, स्टाफ से बात करने या कॉलबैक में मदद कर सकती हूँ। बाकी सवालों के लिए क्लिनिक को कॉल कीजिए।",
   },
 };
 
@@ -268,8 +268,8 @@ export function submitReceptionInput(call: DemoCall, raw: string, selected: Lang
   const intent = !allowed ? "unknown" : exact === "unknown" && !skipReceptionModel(text) ? inferred ?? exact : exact;
   const unsupported: Record<Language, string> = {
     English: "That language is not enabled for this demo clinic. Please choose an available language or request staff.",
-    Telugu: "ఈ డెమో క్లినిక్‌లో ఆ భాష అందుబాటులో లేదు. అందుబాటులో ఉన్న భాషను ఎంచుకోండి లేదా సిబ్బందిని అడగండి.",
-    Hindi: "इस डेमो क्लिनिक में वह भाषा उपलब्ध नहीं है। उपलब्ध भाषा चुनें या स्टाफ से संपर्क करें।",
+    Telugu: "ఈ డెమోలో ఆ భాష లేదు. లిస్ట్‌లో మరో భాష ఎంచుకోండి లేదా స్టాఫ్ హెల్ప్ తీసుకోండి.",
+    Hindi: "इस डेमो में वो भाषा नहीं है। लिस्ट से दूसरी भाषा चुनिए या स्टाफ से बात कीजिए।",
   };
   const reply = !allowed ? unsupported[responseLanguage] : intent === "hours" ? hoursReply(call.settings.profile, responseLanguage) :
     (intent === "staff" && !call.settings.handover) || (intent === "callback" && !call.settings.callback)
@@ -358,8 +358,8 @@ export function recordDemoBooking(call: DemoCall, appointmentId: string, date: s
   if (call.status !== "ai" || !call.bookingRequested || call.bookingId) return call;
   const text = {
     English: `Your fictional appointment ${appointmentId} is scheduled for ${date} at ${time}. It is visible in the demo appointments workspace.`,
-    Telugu: `మీ డెమో అపాయింట్‌మెంట్ ${appointmentId}, ${date} తేదీన ${time} సమయానికి నమోదు చేయబడింది.`,
-    Hindi: `आपका डेमो अपॉइंटमेंट ${appointmentId}, ${date} को ${time} बजे दर्ज हो गया है।`,
+    Telugu: `మీ డెమో అపాయింట్‌మెంట్ ${appointmentId}, ${date}న ${time}కి బుక్ అయింది.`,
+    Hindi: `आपका डेमो अपॉइंटमेंट ${appointmentId}, ${date} को ${time} बजे बुक हो गया है।`,
   }[call.language];
   return { ...call, bookingId: appointmentId, messages: [...call.messages, aiMessage(call.language, text)] };
 }

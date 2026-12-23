@@ -10,7 +10,7 @@ import {
 } from "@/lib/receptionist";
 import { hasContactLikeText } from "@/lib/portal-ai";
 import type { BookingTurnHandler } from "@/lib/portal-conversation";
-import { voice } from "@/lib/voice-client";
+import { voice, locale } from "@/lib/voice-client";
 import {
   advanceSpeechTurn,
   startSpeechTurn,
@@ -38,7 +38,9 @@ export function CloudReception({
   canChooseNewPatient?: boolean;
 }) {
   const { audio, update, active } = useReception();
-  const [lang, setLang] = useState(language);
+  const [manual, setManual] = useState<Language | "Auto">("Auto");
+  const auto = manual === "Auto" && languages.length > 1 && !!active?.settings.languageSwitch;
+  const lang = manual === "Auto" ? language : manual;
   const [code, setCode] = useState("");
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
@@ -111,18 +113,25 @@ export function CloudReception({
     };
     let stage: "recognition" | "understanding" =
       typeof input === "string" ? "understanding" : "recognition";
-    setNotice(stage === "recognition" ? `Recognizing ${lang} speech…` : "Understanding request…");
+    setNotice(
+      stage === "recognition"
+        ? `Recognizing ${auto ? "multilingual" : lang} speech…`
+        : "Understanding request…",
+    );
     try {
-      const request =
+      const response =
         typeof input === "string"
-          ? input.trim()
-          : (await voice(audio.cloudCode, lang, input, signal)).text;
+          ? { text: input.trim(), locale: undefined }
+          : await voice(audio.cloudCode, lang, input, signal, auto);
+      const request = response.text;
+      const spoken =
+        auto && response.locale ? languages.find((l) => locale[l] === response.locale) : undefined;
       if (!request || signal.aborted) throw new Error();
       recognizedAt = performance.now();
       setText(request);
       stage = "understanding";
       setNotice("Understanding request…");
-      const detected = inputLanguage(request, lang);
+      const detected = inputLanguage(request, spoken ?? lang);
       const exact = classifyReceptionInput(request, detected);
       if (onBookingTurn && languages.includes(detected) && (bookingActive || exact === "booking")) {
         pendingSpeech.current = null;
@@ -168,7 +177,7 @@ export function CloudReception({
         return;
       }
       update((call, now) =>
-        call.id === callId ? submitReceptionInput(call, request, lang, now, intent) : call,
+        call.id === callId ? submitReceptionInput(call, request, detected, now, intent) : call,
       );
       recordTiming();
       setText("");
@@ -256,13 +265,13 @@ export function CloudReception({
         return;
       }
       const analyser = context.createAnalyser();
-      analyser.fftSize = lang === "English" ? 1024 : 4096;
+      analyser.fftSize = !auto && lang === "English" ? 1024 : 4096;
       context.createMediaStreamSource(stream).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);
       rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
       recorder.current = rec;
       const parts: Blob[] = [];
-      let turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn);
+      let turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn, auto);
       rec.ondataavailable = (event) => {
         if (event.data.size) parts.push(event.data);
       };
@@ -291,7 +300,7 @@ export function CloudReception({
       };
       rec.start();
       setRecording(true);
-      turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn);
+      turn = startSpeechTurn(performance.now(), lang, extendedSpeechTurn, auto);
       timer = window.setInterval(() => {
         if (!rec || rec.state !== "recording") return;
         analyser.getFloatTimeDomainData(samples);
@@ -390,10 +399,13 @@ export function CloudReception({
           <select
             className="rounded border bg-background p-2"
             aria-label="AI language"
-            value={lang}
+            value={auto ? "Auto" : lang}
             disabled={locked || handsFree}
-            onChange={(e) => setLang(e.target.value as Language)}
+            onChange={(e) => setManual(e.target.value as Language | "Auto")}
           >
+            {languages.length > 1 && active?.settings.languageSwitch && (
+              <option value="Auto">Auto-detect</option>
+            )}
             {languages.map((l) => (
               <option key={l}>{l}</option>
             ))}
@@ -462,7 +474,7 @@ export function CloudReception({
             </Button>
           </div>
           <p className="text-xs">
-            Choose the spoken language before listening. Pause the microphone to switch languages.
+            Auto-detect checks each spoken turn when enabled. Pause to choose a language manually.
             Start listening once. Pause briefly after speaking to send your request. The microphone
             resumes after the reply. Pause microphone at any time.
           </p>

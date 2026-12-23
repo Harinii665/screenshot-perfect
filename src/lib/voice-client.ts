@@ -6,13 +6,14 @@ export async function voice(
   language: Language,
   input: Blob | { action: "check" | "speak" | "understand"; text?: string },
   signal: AbortSignal,
+  autoDetect = false,
 ) {
   const response = await fetch("/api/sevanya-voice", {
     method: "POST",
     signal,
     headers: {
       "x-demo-code": code,
-      "x-language": locale[language],
+      "x-language": autoDetect && input instanceof Blob ? "unknown" : locale[language],
       "Content-Type": input instanceof Blob ? input.type : "application/json",
     },
     body: input instanceof Blob ? input : JSON.stringify({ ...input, locale: locale[language] }),
@@ -22,6 +23,7 @@ export async function voice(
     ok?: boolean;
     text?: string;
     intent?: DemoIntent;
+    locale?: string;
     wav?: string;
   };
 }

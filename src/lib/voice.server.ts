@@ -45,7 +45,7 @@ export async function voiceRequest(req: Request) {
   if (length > (type === "application/json" ? 5000 : 900000)) return result({}, 413);
   try {
     if (type !== "application/json") {
-      const lang = locale.safeParse(req.headers.get("x-language"));
+      const lang = z.union([locale, z.literal("unknown")]).safeParse(req.headers.get("x-language"));
       if (!lang.success || !["audio/webm", "audio/mp4", "audio/ogg"].includes(type))
         return result({}, 400);
       const bytes = await readBoundedBody(req, 900000);
@@ -57,7 +57,11 @@ export async function voiceRequest(req: Request) {
       form.append("model", "saaras:v4");
       form.append("mode", "transcribe");
       const data = await provider("https://api.sarvam.ai/speech-to-text", headers, form);
-      return result({ text: z.string().trim().min(1).max(300).parse(data.transcript) });
+      const detected = locale.safeParse(data.language_code);
+      return result({
+        text: z.string().trim().min(1).max(300).parse(data.transcript),
+        ...(lang.data === "unknown" && detected.success ? { locale: detected.data } : {}),
+      });
     }
     const bytes = await readBoundedBody(req, 5000);
     let raw: unknown;

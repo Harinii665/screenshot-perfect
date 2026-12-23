@@ -19,8 +19,22 @@ const digitWords = [
   ["eight", "आठ", "ఎనిమిది"],
   ["nine", "नौ", "తొమ్మిది"],
 ];
+// Transcribed English digit names are often written in the caller's script.
+const digitAliases = [
+  ["జీరో", "ज़ीरो"],
+  ["వన్", "वन"],
+  ["టూ", "టు", "टू"],
+  ["త్రీ", "थ्री"],
+  ["ఫోర్", "फोर"],
+  ["ఫైవ్", "फाइव"],
+  ["సిక్స్", "सिक्स"],
+  ["సెవెన్", "सेवन"],
+  ["ఎయిట్", "एट"],
+  ["నైన్", "नाइन"],
+];
+digitAliases.forEach((forms, i) => digitWords[i]!.push(...forms));
 const wordIndex = new Map(
-  digitWords.flatMap((words, i) => words.map((w) => [w, String(i)] as const)),
+  digitWords.flatMap((words, i) => words.map((w) => [w.normalize("NFKC"), String(i)] as const)),
 );
 
 export function parseSpokenPhone(text: string) {

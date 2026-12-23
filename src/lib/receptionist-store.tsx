@@ -41,7 +41,8 @@ export function ReceptionProvider({
   sessionOnly?: boolean;
   initialSettings?: ReceptionSettings;
 }) {
-  const [settings, setSettings] = useState(initialSettings);
+  const [localSettings, setSettings] = useState(initialSettings);
+  const settings = sessionOnly ? initialSettings : localSettings;
   const [calls, setCalls] = useState<DemoCall[]>([]);
   const [now, setNow] = useState(0);
   const [historyReady, setHistoryReady] = useState(sessionOnly);

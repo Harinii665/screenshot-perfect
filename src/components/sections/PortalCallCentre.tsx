@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { stopDraft } from "@/lib/reception-phrases";
 import { ReceptionProvider, useReception } from "@/lib/receptionist-store";
 import {
   answerCall,
@@ -253,6 +254,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
   const busyRef = useRef(false);
   const [bookingState, setBookingState] = useState<BookingState | null>(null);
   const bookingRef = useRef<BookingState | null>(null);
+  const repeatedStep = useRef(0);
   const bookingBusyRef = useRef(false);
   const [bookingBusy, setBookingBusy] = useState(false);
   const [staffBooking, setStaffBooking] = useState(false);
@@ -260,6 +262,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
   const mayBook =
     canBook(w.role) && !!w.clinic && w.practitioners.some((p) => p.isActive && p.isBookable);
   function changeBooking(state: BookingState | null) {
+    if (!state || state.step !== bookingRef.current?.step) repeatedStep.current = 0;
     bookingRef.current = state;
     setBookingState(state);
   }
@@ -316,6 +319,23 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             },
       );
     }
+    if (
+      current &&
+      !["done", "staff", "uncertain", "registrationUncertain"].includes(current.step) &&
+      stopDraft(text)
+    ) {
+      changeBooking(null);
+      addTurn(
+        {
+          English: "I've stopped this booking. No existing appointment has been changed.",
+          Telugu: "ఈ బుకింగ్ ఆపేశాను. ముందే బుక్ చేసిన అపాయింట్‌మెంట్స్ ఏవీ మార్చలేదు.",
+          Hindi: "ये बुकिंग रोक दी है। पहले से बुक कोई अपॉइंटमेंट नहीं बदला है।",
+        }[language],
+        bookingIdentityStep(current),
+      );
+      update((call) => (call.id === callId ? { ...call, bookingRequested: false } : call));
+      return true;
+    }
     if (!current) {
       // Do not start a second booking for the same call.
       if (active.bookingId || active.bookingUncertain) return true;
@@ -350,9 +370,20 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
         setExtraPatients((previous) => [...previous.filter((p) => p.id !== patient.id), patient]);
         toast.success("Patient registered; review pending");
       }
+      const repeat =
+        current.step === result.state.step && result.message === active.messages.at(-1)?.text;
+      repeatedStep.current = repeat ? repeatedStep.current + 1 : 0;
+      const hint = repeatedStep.current
+        ? {
+            English:
+              "If I missed that, pause the microphone and type your answer or ask staff for help. ",
+            Telugu: "మైక్ పాజ్ చేసి మీ జవాబు టైప్ చేయొచ్చు లేదా స్టాఫ్ హెల్ప్ తీసుకోవచ్చు. ",
+            Hindi: "माइक रोककर अपना जवाब टाइप कर सकते हैं या स्टाफ की मदद ले सकते हैं। ",
+          }[language]
+        : "";
       changeBooking(result.state);
       addTurn(
-        result.message,
+        hint + result.message,
         bookingIdentityStep(current),
         result.bookedId,
         ["uncertain", "registrationUncertain"].includes(result.state.step),
@@ -668,6 +699,33 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             </p>
           </div>
         )}
+        {active?.status === "ai" &&
+          (bookingState?.step === "newConfirm" || bookingState?.step === "confirm") &&
+          !staffBooking && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={bookingBusy}
+                onClick={() => {
+                  if (bookingRef.current === bookingState)
+                    void onBookingTurn("confirm", active.language);
+                }}
+              >
+                {bookingState.step === "newConfirm"
+                  ? "Confirm registration"
+                  : "Confirm appointment"}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={bookingBusy}
+                onClick={() => {
+                  if (bookingRef.current === bookingState)
+                    void onBookingTurn("no", active.language);
+                }}
+              >
+                {bookingState.step === "newConfirm" ? "Correct details" : "Choose another date"}
+              </Button>
+            </div>
+          )}
         {active?.bookingRequested && (
           <div className="rounded-md border p-3 space-y-2 text-sm">
             {active.bookingId ? (

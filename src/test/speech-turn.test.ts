@@ -49,3 +49,10 @@ it("keeps digit groups in the same bounded recording despite longer pauses", () 
   expect(advanceSpeechTurn(state, 0, 4000).decision).toBe("send");
   expect(advanceSpeechTurn(state, 0.05, 20000).decision).toBe("send");
 });
+
+it("allows a one-second pause when the next spoken language is unknown", () => {
+  let state = startSpeechTurn(0, "English", false, true);
+  for (const t of [80, 160, 240]) state = advanceSpeechTurn(state, 0.04, t).next;
+  expect(advanceSpeechTurn(state, 0, 1240).decision).toBe("listen");
+  expect(advanceSpeechTurn(state, 0, 1600).decision).toBe("send");
+});
