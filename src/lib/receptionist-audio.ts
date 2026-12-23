@@ -45,6 +45,7 @@ export function useReceptionAudio(active: DemoCall | undefined): ReceptionAudio 
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const stopSpeech = useCallback(() => {
     speechGeneration.current += 1;
+    setNotice((prior) => prior === "Preparing voice response…" ? "" : prior);
     setSpeaking(false);
     pending.current?.abort();
     cloudAudio.current?.pause();

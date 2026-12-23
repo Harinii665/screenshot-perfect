@@ -1,3 +1,4 @@
+import { skipReceptionModel } from "@/lib/reception-phrases";
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -170,7 +171,10 @@ export function ReceptionInput({
     if (turn.current) return;
     const detected = inputLanguage(text, language);
     const intent = classifyReceptionInput(text, detected);
-    const bookingTurn = !!onBookingTurn && (bookingActive || intent === "booking");
+    const bookingTurn =
+      !!onBookingTurn &&
+      allowedLanguages.includes(detected) &&
+      (bookingActive || intent === "booking");
     const useAssistant =
       !!assistant &&
       aiEnabled &&
@@ -178,7 +182,8 @@ export function ReceptionInput({
       intent === "unknown" &&
       allowedLanguages.includes(detected) &&
       !/\p{Nd}/u.test(text) &&
-      !hasContactLikeText(text);
+      !hasContactLikeText(text) &&
+      !skipReceptionModel(text);
     if (bookingTurn || useAssistant) {
       const task = new AbortController();
       turn.current = task;
@@ -285,6 +290,11 @@ export function ReceptionInput({
           <Volume2 />
           Replay last response
         </Button>
+        {audio.speaking && (
+          <Button variant="outline" size="sm" onClick={audio.stopSpeech}>
+            Stop reply
+          </Button>
+        )}
       </div>
       {availability === "insecure" && (
         <p className="text-xs text-muted-foreground">

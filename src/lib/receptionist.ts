@@ -1,3 +1,5 @@
+import { naturalRequest, skipReceptionModel, socialReply } from "./reception-phrases";
+
 export type RoutingMode = "hybrid" | "ai" | "human";
 export type Language = "English" | "Telugu" | "Hindi";
 export type Scenario = "normal" | "busy" | "closed";
@@ -230,7 +232,7 @@ export function classifyReceptionInput(text: string, language: Language): DemoIn
   if (shortBookingPhrases[language].some(phrase => normalize(phrase) === normalized)) return "booking";
   if (shortHoursPhrases[language].some(phrase => normalize(phrase) === normalized)) return "hours";
   return (["hours", "staff", "callback", "booking"] as const)
-    .find(key => phrases[language][key].some(phrase => normalize(phrase) === normalized)) ?? "unknown";
+    .find(key => phrases[language][key].some(phrase => normalize(phrase) === normalized)) ?? naturalRequest(text);
 }
 const replies: Record<Language, Record<"staff" | "callback" | "booking" | "unavailable" | "unknown", string>> = {
   English: {
@@ -263,7 +265,7 @@ export function submitReceptionInput(call: DemoCall, raw: string, selected: Lang
   const allowed = call.settings.profile.languages.includes(language);
   const responseLanguage = call.settings.languageSwitch && allowed ? language : call.language;
   const exact = classifyReceptionInput(text, language);
-  const intent = !allowed ? "unknown" : exact === "unknown" ? inferred ?? exact : exact;
+  const intent = !allowed ? "unknown" : exact === "unknown" && !skipReceptionModel(text) ? inferred ?? exact : exact;
   const unsupported: Record<Language, string> = {
     English: "That language is not enabled for this demo clinic. Please choose an available language or request staff.",
     Telugu: "ఈ డెమో క్లినిక్‌లో ఆ భాష అందుబాటులో లేదు. అందుబాటులో ఉన్న భాషను ఎంచుకోండి లేదా సిబ్బందిని అడగండి.",
@@ -271,7 +273,7 @@ export function submitReceptionInput(call: DemoCall, raw: string, selected: Lang
   };
   const reply = !allowed ? unsupported[responseLanguage] : intent === "hours" ? hoursReply(call.settings.profile, responseLanguage) :
     (intent === "staff" && !call.settings.handover) || (intent === "callback" && !call.settings.callback)
-      ? replies[responseLanguage].unavailable : replies[responseLanguage][intent];
+      ? replies[responseLanguage].unavailable : socialReply(text, responseLanguage) ?? replies[responseLanguage][intent];
   const next: DemoCall = { ...call, language: responseLanguage, messages: [...call.messages,
     { speaker: "Caller", language, text, intent }, aiMessage(responseLanguage, reply),
   ] };

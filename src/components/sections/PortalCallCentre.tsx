@@ -274,7 +274,8 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
 
   const onBookingTurn: BookingTurnHandler = async (text, language, intent, signal) => {
     if (!active || active.status !== "ai" || !mayBook || signal?.aborted) return false;
-    if (!active.settings.profile.languages.includes(language)) language = active.language;
+    if (!active.settings.profile.languages.includes(language)) return false;
+    if (!active.settings.languageSwitch) language = active.language;
     const current = bookingRef.current;
     if (bookingBusyRef.current) return true;
     if (
@@ -287,7 +288,8 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
       return false;
     // Fixed administrative requests keep their existing handover behaviour during booking.
     if (current && (intent === "staff" || intent === "callback")) {
-      changeBooking(null);
+      const enabled = intent === "staff" ? active.settings.handover : active.settings.callback;
+      if (enabled) changeBooking(null);
       return false;
     }
     const callId = active.id;
@@ -618,6 +620,30 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
               If speech recognition repeats a question, type the fictional name, phone number or
               date of birth exactly as requested.
             </p>
+          )}
+        {active?.status === "ai" &&
+          bookingState &&
+          !["staff", "done", "uncertain", "registrationUncertain"].includes(bookingState.step) && (
+            <div className="rounded-lg border bg-accent/30 p-3 text-sm" aria-label="Booking help">
+              <p className="font-medium">
+                Booking ·{" "}
+                {bookingIdentityStep(bookingState)
+                  ? "Patient details"
+                  : bookingState.step === "doctor"
+                    ? "Choose a doctor"
+                    : bookingState.step === "confirm"
+                      ? "Review the appointment"
+                      : "Choose a time"}
+              </p>
+              <p className="mt-1 text-xs">
+                Say “repeat” or ask for clinic hours without losing your place.
+                {bookingIdentityStep(bookingState)
+                  ? " Say “start over” to re-enter details."
+                  : " Say “change doctor” to choose again."}
+                {["slot", "confirm"].includes(bookingState.step) &&
+                  " Try “change time” or “tomorrow morning”. Only confirm after checking the doctor, date and time."}
+              </p>
+            </div>
           )}
         {active && bookingState?.step === "newConfirm" && (
           <div className="rounded-md border p-3 space-y-1 text-sm" role="status">

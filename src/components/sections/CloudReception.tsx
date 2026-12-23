@@ -1,3 +1,4 @@
+import { skipReceptionModel } from "@/lib/reception-phrases";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReception } from "@/lib/receptionist-store";
@@ -50,6 +51,9 @@ export function CloudReception({
     processingMs: number;
   } | null>(null);
   const current = useRef<AbortController | null>(null);
+  const interrupted = useRef<typeof audio.finishedMessage>(null);
+  // A paused mic can discard recognition or classification, never an in-flight booking write.
+  const pendingSpeech = useRef<AbortSignal | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const captureCleanup = useRef<(() => void) | null>(null);
   const recordRef = useRef<() => void>(() => {});
@@ -94,6 +98,7 @@ export function CloudReception({
   async function send(input: string | Blob, pauseMs?: number) {
     const signal = begin();
     setTiming(null);
+    if (typeof input !== "string") pendingSpeech.current = signal;
     const started = performance.now();
     let recognizedAt = started;
     const recordTiming = () => {
@@ -119,7 +124,8 @@ export function CloudReception({
       setNotice("Understanding request…");
       const detected = inputLanguage(request, lang);
       const exact = classifyReceptionInput(request, detected);
-      if (onBookingTurn && (bookingActive || exact === "booking")) {
+      if (onBookingTurn && languages.includes(detected) && (bookingActive || exact === "booking")) {
+        pendingSpeech.current = null;
         if (await onBookingTurn(request, detected, exact, signal)) {
           recordTiming();
           setText("");
@@ -136,7 +142,8 @@ export function CloudReception({
           : !allowAIUnderstanding ||
               bookingActive ||
               /\p{Nd}/u.test(request) ||
-              hasContactLikeText(request)
+              hasContactLikeText(request) ||
+              skipReceptionModel(request)
             ? "unknown"
             : (
                 await voice(
@@ -148,7 +155,9 @@ export function CloudReception({
               ).intent;
       if (signal.aborted) return;
       if (!intent) throw new Error();
+      pendingSpeech.current = null;
       if (
+        exact !== "booking" &&
         intent === "booking" &&
         onBookingTurn &&
         (await onBookingTurn(request, detected, intent, signal))
@@ -174,11 +183,18 @@ export function CloudReception({
         );
       }
     } finally {
+      if (pendingSpeech.current === signal) pendingSpeech.current = null;
       if (!signal.aborted) setBusy(false);
     }
   }
   function pauseListening() {
     setHandsFree(false);
+    if (pendingSpeech.current && pendingSpeech.current === current.current?.signal) {
+      current.current.abort();
+      pendingSpeech.current = null;
+      setBusy(false);
+      setText("");
+    }
     if (captureCleanup.current) {
       current.current?.abort();
       captureCleanup.current();
@@ -322,7 +338,13 @@ export function CloudReception({
     if (!enabled || !handsFree || busy || recording || audio.speaking || document.hidden) return;
     // Never capture the receptionist's own voice. Wait for the newest reply
     // to finish (or for the user to mute playback) before the next turn.
-    if (audio.enabled && latest?.speaker === "AI" && latest !== audio.finishedMessage) return;
+    if (
+      audio.enabled &&
+      latest?.speaker === "AI" &&
+      latest !== audio.finishedMessage &&
+      latest !== interrupted.current
+    )
+      return;
     const timer = window.setTimeout(() => recordRef.current(), 240);
     return () => window.clearTimeout(timer);
   }, [
@@ -340,7 +362,7 @@ export function CloudReception({
       <p className="font-semibold">{enabled ? "AI voice active" : "Try AI voice"}</p>
       <p className="text-xs text-muted-foreground">
         Fictional requests only. Sarvam processes audio and reads replies. Sevanya handles common
-        requests directly and uses Groq for other phrasings. No medical advice.
+        requests directly and may use Groq for other phrasings. No medical advice.
       </p>
       {!enabled ? (
         <form
@@ -401,6 +423,24 @@ export function CloudReception({
             >
               {handsFree ? "Pause microphone" : "Start listening"}
             </Button>
+            {audio.speaking && latest?.speaker === "AI" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  interrupted.current = latest;
+                  audio.stopSpeech();
+                  setNotice(
+                    handsFree
+                      ? "Reply stopped. Listening will resume."
+                      : "Reply stopped. Type or start listening.",
+                  );
+                }}
+              >
+                Stop reply
+              </Button>
+            )}
             {recording && (
               <Button
                 size="sm"
@@ -422,6 +462,7 @@ export function CloudReception({
             </Button>
           </div>
           <p className="text-xs">
+            Choose the spoken language before listening. Pause the microphone to switch languages.
             Start listening once. Pause briefly after speaking to send your request. The microphone
             resumes after the reply. Pause microphone at any time.
           </p>

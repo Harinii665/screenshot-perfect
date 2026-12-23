@@ -16,7 +16,14 @@ import {
 import { digits, parseSpokenPhone, parseBookingDate } from "./portal-spoken-input";
 export { parseBookingDate } from "./portal-spoken-input";
 import type { ActionResult, PortalWorkspace } from "./portal-types";
-import type { DemoIntent, Language } from "./receptionist";
+import { classifyReceptionInput, hoursReply, type DemoIntent, type Language } from "./receptionist";
+import {
+  dayTerms,
+  periodTerms,
+  requestedTime,
+  socialReply,
+  skipReceptionModel,
+} from "./reception-phrases";
 
 export const bookingIdentitySchema = z
   .object({
@@ -247,7 +254,10 @@ const choices = [
   ["six", "sixth", "ఆరు", "छह"],
 ];
 function choice(text: string) {
-  const v = normalized(text).replace(/^(option|number)\s+/u, "");
+  const v = normalized(text)
+    .replace(/^(?:option|number|the|नंबर|नम्बर|నంబర్)\s+/u, "")
+    .replace(/ please$/u, "")
+    .replace(/^(first|second|third|fourth) (?:one|option)$/u, "$1");
   return /^\d{1,2}$/.test(v) ? Number(v) - 1 : choices.findIndex((c) => c.includes(v));
 }
 const yes = [
@@ -319,15 +329,6 @@ function isNewPatient(text: string) {
   return newPatientCommands.has(clean) || /^(new patient)(?: \1)+$/u.test(clean);
 }
 
-const dayTerms = {
-  today: ["today", "ఈరోజు", "ఈ రోజు", "आज"],
-  tomorrow: ["tomorrow", "రేపు", "कल"],
-};
-const periodTerms = {
-  morning: ["morning", "ఉదయం", "పొద్దున", "सुबह"],
-  afternoon: ["afternoon", "మధ్యాహ్నం", "दोपहर"],
-  evening: ["evening", "సాయంత్రం", "शाम"],
-} satisfies Record<TimePreference, string[]>;
 function hasPhrase(text: string, phrase: string) {
   return (" " + text + " ").includes(" " + phrase + " ");
 }
@@ -349,7 +350,18 @@ function preferenceFrom(text: string, today: string): BookingPreference {
       "after",
       "before",
       "next",
+      "and",
+      "और",
+      "మరియు",
       "nahi",
+      "nahin",
+      "ya",
+      "vaddu",
+      "kaadu",
+      "వద్దు",
+      "లేదు",
+      "cancel",
+      "reschedule",
       "नहीं",
       "या",
       "కాదు",
@@ -456,6 +468,34 @@ function slotPrompt(state: Extract<State, { step: "slot" }>, lang: Language) {
       .join("; ")
   );
 }
+function repeatBookingPrompt(state: State, w: PortalWorkspace, lang: Language) {
+  switch (state.step) {
+    case "doctor":
+      return doctorPrompt(state, lang);
+    case "date":
+      return datePrompt(state.preference, lang);
+    case "slot":
+      return state.date + " · " + slotPrompt(state, lang);
+    case "confirm":
+      return (
+        state.doctor.name +
+        " · " +
+        state.date +
+        " · " +
+        state.slot.label +
+        ". " +
+        confirmationWarning(w, state.patientId, state.doctor.id, state.date, lang) +
+        msg("confirm", lang)
+      );
+    case "newBirth":
+      return msg("birth", lang);
+    case "done":
+      return msg("booked", lang);
+    default:
+      return msg(state.step, lang);
+  }
+}
+
 export async function advanceBooking(
   state: State,
   text: string,
@@ -480,6 +520,75 @@ export async function advanceBooking(
   if (state.step === "registrationUncertain")
     return reply(state, msg("registrationUncertain", lang));
   if (state.step === "staff" || !w.clinic) return staff();
+  const command = commandText(text);
+  const intent = classifyReceptionInput(text, lang);
+  const reminder = () => repeatBookingPrompt(state, w, lang);
+  // A digression must not be parsed as identity input or confirm a pending write.
+  if (intent === "hours" && w.clinic.workingDays && w.clinic.opensAt && w.clinic.closesAt)
+    return reply(
+      state,
+      hoursReply(
+        {
+          ...w.clinic,
+          opens: w.clinic.opensAt,
+          closes: w.clinic.closesAt,
+          days: w.clinic.workingDays,
+          languages: [lang],
+          defaultLanguage: lang,
+          greetings: { English: "", Telugu: "", Hindi: "" },
+        },
+        lang,
+      ) +
+        " " +
+        reminder(),
+    );
+  if (
+    intent !== "unknown" ||
+    socialReply(text, lang) ||
+    [
+      "repeat",
+      "repeat please",
+      "please repeat",
+      "say that again",
+      "can you repeat that",
+      "మళ్ళీ చెప్పండి",
+      "మళ్లీ చెప్పండి",
+      "malli cheppandi",
+      "फिर से बताइए",
+      "दोबारा बोलिए",
+      "phir se bataiye",
+    ].includes(command)
+  )
+    return reply(state, reminder());
+  if (
+    bookingIdentityStep(state) &&
+    ["start over", "change name", "wrong name", "మళ్లీ మొదలుపెట్టండి", "फिर से शुरू करें"].includes(
+      command,
+    )
+  ) {
+    if (state.step.startsWith("new")) return reply({ step: "newName" }, msg("newName", lang));
+    const attempts = "attempts" in state ? state.attempts : undefined;
+    return reply({ step: "name", ...(attempts ? { attempts } : {}) }, msg("name", lang));
+  }
+  if (
+    [
+      "change phone",
+      "change phone number",
+      "wrong number",
+      "wrong phone number",
+      "ఫోన్ నంబర్ మార్చండి",
+      "फोन नंबर बदलें",
+    ].includes(command)
+  ) {
+    if (state.step === "birth")
+      return reply(
+        { step: "phone", name: state.name, attempts: state.attempts ?? 0 },
+        msg("phone", lang),
+      );
+    if (state.step === "newBirth" || state.step === "newConfirm")
+      return reply({ step: "newPhone", name: state.name }, msg("newPhone", lang));
+    return reply(state, reminder());
+  }
   if (["name", "phone", "birth"].includes(state.step) && isNewPatient(text))
     return reply({ step: "newName" }, msg("newName", lang));
   const today = clinicDate(now, w.clinic.timezone);
@@ -503,6 +612,64 @@ export async function advanceBooking(
       ...(registered ? { registeredPatient: registered } : {}),
     };
   };
+  if (
+    [
+      "change doctor",
+      "another doctor",
+      "different doctor",
+      "doctor change karo",
+      "डॉक्टर बदलें",
+      "వేరే డాక్టర్",
+      "డాక్టర్ మార్చండి",
+      "doctor marchandi",
+    ].includes(command)
+  )
+    return "patientId" in state ? chooseDoctor(state.patientId) : reply(state, reminder());
+  if (state.step === "slot" || state.step === "confirm") {
+    if (
+      ["change date", "different date", "another day", "తేదీ మార్చండి", "तारीख बदलें"].includes(
+        command,
+      )
+    )
+      return reply(
+        { step: "date", patientId: state.patientId, doctor: state.doctor, preference: {} },
+        msg("date", lang),
+      );
+    const differentTime = [
+      "change time",
+      "another time",
+      "different time",
+      "any time",
+      "anytime",
+      "ఏ సమయమైనా",
+      "किसी भी समय",
+      "समय बदलें",
+      "సమయం మార్చండి",
+      "time marchandi",
+      "time badlo",
+    ].includes(command);
+    const correction = requestedTime(text);
+    if (differentTime || correction || (state.step === "confirm" && parseBookingDate(text))) {
+      return advanceBooking(
+        {
+          step: "date",
+          patientId: state.patientId,
+          doctor: state.doctor,
+          preference: { ...state.preference, date: state.date },
+        },
+        differentTime ? "any time" : (correction ?? text),
+        lang,
+        w,
+        services,
+        now,
+      );
+    }
+  }
+  if (
+    (state.step === "name" || state.step === "newName") &&
+    (skipReceptionModel(text) || isYes(value) || requestedTime(text))
+  )
+    return reply(state, reminder());
   const inputName = () => {
     const name = text
       .normalize("NFKC")
@@ -627,7 +794,7 @@ export async function advanceBooking(
         : reply(state, doctorPrompt(state, lang));
     }
     case "date": {
-      const fresh = preferenceFrom(text, today);
+      const fresh = preferenceFrom(requestedTime(text) ?? text, today);
       const anyTime = ["any time", "anytime", "ఏ సమయమైనా", "किसी भी समय"].includes(
         commandText(text),
       );
@@ -689,7 +856,7 @@ export async function advanceBooking(
       }
     }
     case "slot": {
-      const fresh = preferenceFrom(text, today);
+      const fresh = preferenceFrom(requestedTime(text) ?? text, today);
       if (
         fresh.date ||
         fresh.period ||
@@ -744,19 +911,8 @@ export async function advanceBooking(
     }
     case "confirm": {
       const back = { step: "date", patientId: state.patientId, doctor: state.doctor } as const;
-      if (no.includes(value)) return reply(back, msg("date", lang));
-      if (!isYes(value))
-        return reply(
-          state,
-          state.doctor.name +
-            " · " +
-            state.date +
-            " · " +
-            state.slot.label +
-            ". " +
-            confirmationWarning(w, state.patientId, state.doctor.id, state.date, lang) +
-            msg("confirm", lang),
-        );
+      if (no.includes(value)) return reply({ ...back, preference: {} }, msg("date", lang));
+      if (!isYes(value)) return reply(state, reminder());
       // A selected slot may have been taken; the existing server transaction rechecks availability.
       if (Date.parse(state.slot.startsAt) <= now.getTime()) return reply(back, msg("retry", lang));
       try {

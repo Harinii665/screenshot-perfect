@@ -1,3 +1,5 @@
+import { skipReceptionModel } from "./reception-phrases";
+import { hasContactLikeText } from "./portal-ai";
 import { z } from "zod";
 import { readBoundedBody, RequestBodyTooLarge } from "./bounded-request.server";
 
@@ -28,7 +30,7 @@ export async function voiceRequest(req: Request) {
   const sarvam = process.env["SARVAM_API_KEY"];
   const groq = process.env["GROQ_API_KEY"];
   if (req.method !== "POST") return result({}, 405);
-  if (!code || code.length < 16 || !sarvam || !groq) return result({}, 503);
+  if (!code || code.length < 16 || !sarvam) return result({}, 503);
   if (req.headers.get("x-demo-code") !== code) return result({}, 403);
   // Best effort per warm instance. The private demo password is the primary guard.
   if (Date.now() - start >= 60000) {
@@ -82,6 +84,14 @@ export async function voiceRequest(req: Request) {
       );
       return result({ wav: z.string().min(1).parse(data.audios?.[0]) });
     }
+    // Sarvam speech remains usable if optional understanding is unconfigured.
+    if (
+      !groq ||
+      skipReceptionModel(input.text) ||
+      /\p{Nd}/u.test(input.text) ||
+      hasContactLikeText(input.text)
+    )
+      return result({ intent: "unknown" });
     const data = await provider(
       "https://api.groq.com/openai/v1/chat/completions",
       { ...json, Authorization: "Bearer " + groq },

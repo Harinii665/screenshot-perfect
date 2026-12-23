@@ -68,7 +68,10 @@ it("rejects unsupported model output and invalid locale", async () => {
   mock.mockResolvedValueOnce(
     Response.json({ choices: [{ message: { content: '{"intent":"prescribe"}' } }] }),
   );
-  expect((await send({ action: "understand", locale: "en-IN", text: "hello" })).status).toBe(502);
+  expect(
+    (await send({ action: "understand", locale: "en-IN", text: "Could your team fit me in?" }))
+      .status,
+  ).toBe(502);
   expect((await send({ action: "speak", locale: "x", text: "hello" })).status).toBe(400);
 });
 it("requests Telugu audio and hides upstream errors", async () => {
@@ -103,4 +106,32 @@ it("rejects oversized audio without a declared content-length", async () => {
   );
   expect(r.status).toBe(413);
   expect(mock).not.toHaveBeenCalled();
+});
+
+it.each([
+  "hello",
+  "मेरी appointment नहीं चाहिए",
+  "appointment vaddu",
+  "cancel my visit",
+  "book or request staff",
+  "call me on 1234567890",
+  "test@example.org",
+])("keeps restricted or local turns away from the model: %s", async (text) => {
+  const result = await send({ action: "understand", locale: "en-IN", text });
+  expect(await result.json()).toEqual({ intent: "unknown" });
+  expect(mock).not.toHaveBeenCalled();
+});
+it("allows gated Sarvam audio without a Groq key and skips classification", async () => {
+  vi.stubEnv("GROQ_API_KEY", "");
+  expect((await send({ action: "check" })).status).toBe(200);
+  expect((await send({ action: "check" }, "wrong")).status).toBe(403);
+  expect(
+    await (await send({ action: "understand", locale: "hi-IN", text: "कुछ पूछना है" })).json(),
+  ).toEqual({ intent: "unknown" });
+  mock.mockResolvedValueOnce(Response.json({ audios: ["AAAA"] }));
+  expect(await (await send({ action: "speak", locale: "hi-IN", text: "नमस्ते" })).json()).toEqual({
+    wav: "AAAA",
+  });
+  expect(mock).toHaveBeenCalledOnce();
+  expect(mock.mock.calls[0]?.[0]).toContain("sarvam.ai");
 });

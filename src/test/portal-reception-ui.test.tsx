@@ -481,3 +481,54 @@ it("shows the current resolved callback status alongside the original call statu
   expect(screen.getByText("Resolved", { selector: "span" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Create callback request" })).not.toBeInTheDocument();
 });
+
+it("keeps a booking through clinic hours and disabled handover, without model or booking writes", async () => {
+  const clinic = {
+    ...workspace.clinic!,
+    reception: {
+      mode: "hybrid" as const,
+      timeout: 25,
+      overflow: true,
+      afterHours: true,
+      handover: false,
+      callback: false,
+      languageSwitch: true,
+      defaultLanguage: "English" as const,
+      greetings: {},
+    },
+  };
+  const doctor = {
+    id: "doctor-one",
+    name: "Dr. Test",
+    specialty: "General",
+    isActive: true,
+    isBookable: true,
+    hasAccount: true,
+    durationMinutes: 30,
+  };
+  render(
+    <PortalCallCentre
+      workspace={{ ...workspace, clinic, practitioners: [doctor] }}
+      refresh={vi.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Scenario"), { target: { value: "busy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start simulated call" }));
+  fireEvent.click(screen.getByLabelText(/AI understanding of fictional administrative requests/));
+  async function send(text: string, reply: RegExp) {
+    fireEvent.change(screen.getByLabelText("Type a request instead"), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await screen.findByText(reply);
+    await waitFor(() => expect(screen.getByLabelText("Type a request instead")).toBeEnabled());
+  }
+  await send("Can I see a doctor tomorrow morning?", /registered full name/);
+  await send(
+    "What time do you close?",
+    /Test Hospital demo reception is open.*registered full name/,
+  );
+  await send("Can I talk to a person?", /option is disabled/);
+  await send("Arjun Test", /registered phone number/);
+  expect(screen.queryByText("Arjun Test")).toBeNull();
+  expect(understandPortalReception).not.toHaveBeenCalled();
+  expect(bookPortalAppointment).not.toHaveBeenCalled();
+});

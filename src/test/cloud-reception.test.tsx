@@ -113,3 +113,46 @@ it("shows local request timing without storing or repeating booking details", as
   expect(screen.queryByText("+12025550101")).not.toBeInTheDocument();
   expect(mocks.voice).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["English", "Can I see a doctor tomorrow morning?"],
+  ["Hindi", "Kal doctor ka appointment milega?"],
+  ["Telugu", "Repu doctor appointment unda?"],
+  ["English", "मुझे कल सुबह appointment चाहिए"],
+  ["English", "నాకు రేపు ఉదయం appointment కావాలి"],
+] as const)("starts the guided flow locally for %s: %s", async (lang, text) => {
+  const { current, update } = mount(lang);
+  typeRequest(text);
+  await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  expect(current().bookingRequested).toBe(true);
+  expect(current().bookingId).toBeUndefined();
+  expect(mocks.voice).not.toHaveBeenCalled();
+});
+it.each([
+  "hello",
+  "thank you",
+  "do not book",
+  "appointment nahi chahiye",
+  "appointment vaddu",
+  "book or call me back",
+])("does not escalate %s", async (text) => {
+  const { current, update } = mount("English");
+  typeRequest(text);
+  await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  expect(current().status).toBe("ai");
+  expect(current().bookingRequested).toBeFalsy();
+  expect(mocks.voice).not.toHaveBeenCalled();
+});
+it("interrupts playback without replaying, sending or taking the microphone", () => {
+  const active = startCall("test", defaultReceptionSettings, "busy", 0);
+  const stopSpeech = vi.fn();
+  mocks.useReception.mockReturnValue({
+    active,
+    audio: { enabled: true, speaking: true, cloudCode: "test", stopSpeech },
+  });
+  render(<CloudReception language="English" languages={["English"]} callId="test" />);
+  fireEvent.click(screen.getByRole("button", { name: "Stop reply" }));
+  expect(stopSpeech).toHaveBeenCalledOnce();
+  expect(mocks.voice).not.toHaveBeenCalled();
+  expect(screen.getByRole("status")).toHaveTextContent("Reply stopped");
+});

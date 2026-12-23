@@ -464,3 +464,104 @@ it("warns about a same-doctor same-day appointment before booking, without block
   );
   expect(other.message).not.toContain("already show an appointment");
 });
+
+it.each([
+  "Kal doctor ka appointment milega?",
+  "Repu doctor appointment unda?",
+  "Can I see a doctor tomorrow morning?",
+  "मुझे कल सुबह appointment चाहिए",
+  "నాకు రేపు ఉదయం appointment కావాలి",
+])("keeps the clinic-local requested day for %s", (text) => {
+  expect(startBooking(text, w, now).preference?.date).toBe("2026-12-22");
+});
+it("answers an hours interruption and repeats the current identity question privately", async () => {
+  const api = services();
+  const clinic = {
+    ...w.clinic!,
+    name: "Demo",
+    opensAt: "09:00",
+    closesAt: "17:00",
+    workingDays: [1, 2, 3],
+  };
+  const state: BookingState = {
+    step: "phone",
+    name: "Fictional Person",
+    preference: { date: "2026-12-22" },
+  };
+  const result = await advanceBooking(
+    state,
+    "What time do you close?",
+    "English",
+    { ...w, clinic },
+    api,
+    now,
+  );
+  expect(result.state).toEqual(state);
+  expect(result.message).toContain("Demo demo reception is open");
+  expect(result.message).toContain("registered phone number");
+  expect(result.message).not.toContain("Fictional Person");
+  expect(api.identify).not.toHaveBeenCalled();
+});
+it("can correct a phone before registration without writing or repeating private data", async () => {
+  const api = services();
+  const result = await advanceBooking(
+    {
+      step: "newConfirm",
+      name: "Fictional Person",
+      phone: "+12025550101",
+      birthDate: "2000-01-01",
+    },
+    "wrong number",
+    "English",
+    w,
+    api,
+    now,
+  );
+  expect(result.state).toEqual({ step: "newPhone", name: "Fictional Person" });
+  expect(result.message).not.toContain("12025550101");
+  expect(api.register).not.toHaveBeenCalled();
+});
+it.each(["change doctor", "डॉक्टर बदलें", "వేరే డాక్టర్"])(
+  "discards a selected slot on %s",
+  async (text) => {
+    const api = services();
+    const result = await advanceBooking(confirmation, text, "English", w, api, now);
+    expect(result.state.step).toBe("doctor");
+    expect(result.state).not.toHaveProperty("slot");
+    expect(api.book).not.toHaveBeenCalled();
+  },
+);
+it.each(["tomorrow morning instead", "kal subah", "రేపు ఉదయం", "change time"])(
+  "rechecks availability before a new selection for %s",
+  async (text) => {
+    const api = services();
+    const result = await advanceBooking(confirmation, text, "English", w, api, now);
+    expect(result.state.step).toBe("slot");
+    expect(api.availability).toHaveBeenCalledOnce();
+    const next = await advanceBooking(result.state, "yes", "English", w, api, now);
+    expect(next.state.step).toBe("slot");
+    expect(api.book).not.toHaveBeenCalled();
+  },
+);
+it("repeats confirmation in Telugu without submitting anything", async () => {
+  const api = services();
+  const reply = await advanceBooking(confirmation, "మళ్లీ చెప్పండి", "Telugu", w, api, now);
+  expect(reply.message).toContain("10:00");
+  expect(reply.message).toContain("అవును");
+  expect(api.book).not.toHaveBeenCalled();
+});
+it("does not carry a declined slot through a later yes", async () => {
+  const api = services();
+  const result = await advanceBooking(
+    { ...confirmation, preference: { date: "2026-12-22" } },
+    "no",
+    "English",
+    w,
+    api,
+    now,
+  );
+  const next = await advanceBooking(result.state, "yes", "English", w, api, now);
+  expect(next.state.step).toBe("date");
+  expect(api.availability).not.toHaveBeenCalled();
+  expect(api.book).not.toHaveBeenCalled();
+});
