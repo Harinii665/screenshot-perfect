@@ -146,7 +146,8 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
           <ul className="divide-y text-sm">
             {calls.map((c) => {
               const browserTest = isBrowserTest(c.handoverNotes);
-              const linked = w.callbacks.some((cb) => cb.callId === c.id);
+              const linkedCallbacks = w.callbacks.filter((cb) => cb.callId === c.id);
+              const linked = linkedCallbacks.length > 0;
               const callbackNeeded =
                 browserTest && c.status === "callback" && c.outcome !== "callback_scheduled";
               return (
@@ -189,7 +190,12 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
                     </Button>
                   )}
                   {linked && (
-                    <p className="text-xs text-muted-foreground">Linked callback request saved.</p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span>Linked callback status:</span>
+                      {linkedCallbacks.map((cb) => (
+                        <StatusBadge key={cb.id} status={humanize(cb.status)} />
+                      ))}
+                    </div>
                   )}
                   {bookedDuringCall(c.handoverNotes) && (
                     <p className="text-sm font-medium">Appointment booked during call.</p>
@@ -603,6 +609,16 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             }
           />
         )}
+        {active?.status === "ai" &&
+          bookingState &&
+          ["name", "phone", "birth", "newName", "newPhone", "newBirth"].includes(
+            bookingState.step,
+          ) && (
+            <p className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+              If speech recognition repeats a question, type the fictional name, phone number or
+              date of birth exactly as requested.
+            </p>
+          )}
         {active && bookingState?.step === "newConfirm" && (
           <div className="rounded-md border p-3 space-y-1 text-sm" role="status">
             <p className="font-medium">Review fictional registration</p>
@@ -661,6 +677,39 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             )}
           </div>
         )}
+        {latest &&
+          summary &&
+          (latest.transferRequested ||
+            latest.humanHandled ||
+            latest.status === "callback" ||
+            finished) && (
+            <div
+              className="rounded-md border border-primary/20 bg-accent/30 p-3 text-sm space-y-1"
+              aria-label="Enquiry summary"
+              role="region"
+            >
+              <p className="font-medium">Enquiry summary</p>
+              {latest.status === "human" && (
+                <p className="text-xs text-muted-foreground">
+                  Staff handover · Previous conversation remains available below.
+                </p>
+              )}
+              <p>
+                {summary.topics.map((t) => topicLabels[t]).join(", ") || "No classified enquiry"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {summary.callerTurns} caller {summary.callerTurns === 1 ? "turn" : "turns"} ·{" "}
+                {summary.languages.join(", ") || latest.language}
+              </p>
+              {latest.transferRequested && (
+                <p className="text-xs text-muted-foreground">
+                  {latest.humanHandled
+                    ? "Staff accepted the simulated transfer."
+                    : "Staff transfer requested."}
+                </p>
+              )}
+            </div>
+          )}
         <div ref={transcript} className="max-h-80 space-y-2 overflow-auto" aria-live="polite">
           {!latest?.messages.length && (
             <p className="text-sm text-muted-foreground">
@@ -681,27 +730,6 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             </div>
           ))}
         </div>
-        {latest &&
-          summary &&
-          (latest.transferRequested || latest.status === "callback" || finished) && (
-            <div className="rounded-md border p-3 text-sm space-y-1">
-              <p className="font-medium">Enquiry summary</p>
-              <p>
-                {summary.topics.map((t) => topicLabels[t]).join(", ") || "No classified enquiry"}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {summary.callerTurns} caller turn(s) ·{" "}
-                {summary.languages.join(", ") || latest.language}
-              </p>
-              {latest.transferRequested && (
-                <p className="text-xs text-muted-foreground">
-                  {latest.humanHandled
-                    ? "Staff accepted the simulated transfer."
-                    : "Staff transfer requested."}
-                </p>
-              )}
-            </div>
-          )}
       </SectionCard>
       {staffBooking && active && (
         <PortalPatientDialog

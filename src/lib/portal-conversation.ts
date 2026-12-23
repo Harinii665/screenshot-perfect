@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sameDayPatientAppointments } from "./portal-loaded-appointments";
 import {
   calendarDayPlus,
   clinicDate,
@@ -64,6 +65,30 @@ type State = (
   | { step: "confirm"; patientId: string; doctor: Doctor; date: string; slot: CandidateSlot }
   | { step: "staff" | "done" | "uncertain" }
 ) & { preference?: BookingPreference };
+function confirmationWarning(
+  w: PortalWorkspace,
+  patientId: string,
+  doctorId: string,
+  date: string,
+  lang: Language,
+) {
+  if (
+    !w.clinic ||
+    !sameDayPatientAppointments(w.appointments ?? [], patientId, date, w.clinic.timezone).some(
+      (a) => a.practitionerId === doctorId,
+    )
+  )
+    return "";
+  const warning: Record<Language, string> = {
+    English:
+      "Our loaded records already show an appointment with this doctor on this date. Confirm only if you need an additional visit. ",
+    Hindi:
+      "हमारे उपलब्ध रिकॉर्ड में इस तारीख को इस डॉक्टर के साथ पहले से अपॉइंटमेंट है। अतिरिक्त अपॉइंटमेंट चाहिए तभी पुष्टि करें। ",
+    Telugu:
+      "మా వద్ద ఉన్న రికార్డులలో ఈ తేదీన ఈ వైద్యునితో ఇప్పటికే అపాయింట్‌మెంట్ ఉంది. అదనపు అపాయింట్‌మెంట్ అవసరమైతే మాత్రమే నిర్ధారించండి. ",
+  };
+  return warning[lang];
+}
 export type BookingState = State;
 type Reply = {
   state: State;
@@ -707,7 +732,14 @@ export async function advanceBooking(
       } as const;
       return reply(
         next,
-        state.doctor.name + " · " + state.date + " · " + slot.label + ". " + msg("confirm", lang),
+        state.doctor.name +
+          " · " +
+          state.date +
+          " · " +
+          slot.label +
+          ". " +
+          confirmationWarning(w, state.patientId, state.doctor.id, state.date, lang) +
+          msg("confirm", lang),
       );
     }
     case "confirm": {
@@ -722,6 +754,7 @@ export async function advanceBooking(
             " · " +
             state.slot.label +
             ". " +
+            confirmationWarning(w, state.patientId, state.doctor.id, state.date, lang) +
             msg("confirm", lang),
         );
       // A selected slot may have been taken; the existing server transaction rechecks availability.

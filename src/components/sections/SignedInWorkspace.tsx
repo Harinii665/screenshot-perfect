@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   Activity,
@@ -291,7 +292,8 @@ function PortalSection({
     );
   if (section === "call-centre") return <PortalCallCentre workspace={w} refresh={refresh} />;
   if (section === "enquiries") return <PortalCallbacks workspace={w} refresh={refresh} />;
-  if (section === "organisations" || section === "scheduling-policies") return <Clinic w={w} />;
+  if (section === "organisations" || section === "scheduling-policies")
+    return <Clinic w={w} scheduling={section === "scheduling-policies"} />;
   if (section === "practitioners") return <Practitioners w={w} />;
   if (section === "users")
     return (
@@ -304,16 +306,26 @@ function PortalSection({
     return (
       <SectionCard
         title="Organisation roles"
-        description="These are the existing role assignments, not editable permission templates."
+        description="Fixed roles and their available workspace sections. This is a navigation overview, not a complete database permission matrix."
       >
         <div className="space-y-4">
           {(Object.keys(ROLE_WORKSPACE) as W["role"][]).map((role) => (
-            <div key={role} className="flex items-center justify-between border-b pb-2 text-sm">
-              <span>{ROLE_WORKSPACE[role]}</span>
-              <StatusBadge
-                status={w.members.filter((m) => m.role === role && m.isActive).length + " active"}
-                tone="neutral"
-              />
+            <div key={role} className="space-y-2 border-b pb-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">{ROLE_WORKSPACE[role]}</span>
+                <StatusBadge
+                  status={w.members.filter((m) => m.role === role && m.isActive).length + " active"}
+                  tone="neutral"
+                />
+              </div>
+              <details>
+                <summary className="cursor-pointer text-primary">View available sections</summary>
+                <ul className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-2">
+                  {signedInWorkspace(role, "", w.organization.name).nav.map((n) => (
+                    <li key={n.slug}>{n.label}</li>
+                  ))}
+                </ul>
+              </details>
             </div>
           ))}
         </div>
@@ -432,11 +444,24 @@ function Empty({ children }: { children: string }) {
     <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{children}</p>
   );
 }
-function Clinic({ w }: { w: W }) {
+const filterField = "w-full rounded-md border bg-background p-2.5 text-sm";
+
+function Clinic({ w, scheduling = false }: { w: W; scheduling?: boolean }) {
   return (
-    <SectionCard title={w.clinic?.name ?? "Organisation"} description={w.organization.name}>
+    <SectionCard
+      title={scheduling ? "Current scheduling configuration" : w.organization.name}
+      description={
+        scheduling
+          ? "Read-only settings used by the existing booking workflow."
+          : "Organisation details · read-only"
+      }
+    >
       <div className="space-y-3 text-sm">
-        <StatusBadge status={ROLE_WORKSPACE[w.role]} tone="info" />
+        {!scheduling && (
+          <p>
+            <strong>Clinic:</strong> {w.clinic?.name ?? "No clinic loaded"}
+          </p>
+        )}
         {w.clinic && (
           <>
             <p>
@@ -456,24 +481,93 @@ function Clinic({ w }: { w: W }) {
             </p>
           </>
         )}
+        {scheduling && (
+          <div className="space-y-2 border-t pt-3">
+            <p className="font-medium">Practitioner appointment durations</p>
+            {w.practitioners.length ? (
+              <ul className="divide-y">
+                {w.practitioners.map((p) => (
+                  <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2">
+                    <span>{p.name}</span>
+                    <span>
+                      {p.durationMinutes} min ·{" "}
+                      {!p.isActive ? "Inactive" : p.isBookable ? "Bookable" : "Not bookable"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">No practitioner settings loaded.</p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Editing scheduling policies is not available in this version.
+            </p>
+          </div>
+        )}
       </div>
     </SectionCard>
   );
 }
 function Practitioners({ w }: { w: W }) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const practitioners = w.practitioners.filter(
+    (p) =>
+      [p.name, p.specialty].some((v) => v.toLowerCase().includes(query.trim().toLowerCase())) &&
+      (filter === "all" ||
+        (filter === "active" && p.isActive) ||
+        (filter === "inactive" && !p.isActive) ||
+        (filter === "bookable" && p.isActive && p.isBookable)),
+  );
   return (
-    <SectionCard title="Practitioners">
-      {w.practitioners.length ? (
+    <SectionCard
+      title="Practitioners"
+      description="Search loaded practitioners and view their current booking settings."
+    >
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <input
+          aria-label="Search practitioners"
+          className={filterField}
+          placeholder="Name or specialty"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select
+          aria-label="Practitioner status"
+          className={filterField}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        >
+          <option value="all">All statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="bookable">Bookable</option>
+        </select>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {practitioners.length} of {w.practitioners.length} loaded practitioners
+      </p>
+      {practitioners.length ? (
         <ul className="divide-y text-sm">
-          {w.practitioners.map((p) => (
-            <li key={p.id} className="py-3">
-              <p className="font-medium">{p.name}</p>
+          {practitioners.map((p) => (
+            <li key={p.id} className="space-y-2 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium">{p.name}</p>
+                <StatusBadge
+                  status={p.isActive ? "Active" : "Inactive"}
+                  tone={p.isActive ? "success" : "neutral"}
+                />
+              </div>
               <p className="text-muted-foreground">{p.specialty}</p>
+              <p className="text-xs text-muted-foreground">
+                {p.isActive && p.isBookable ? "Bookable" : "Not bookable"} · {p.durationMinutes} min
+                · {p.hasAccount ? "Account linked" : "No account linked"}
+              </p>
             </li>
           ))}
         </ul>
       ) : (
-        <Empty>No practitioners available.</Empty>
+        <Empty>No matching practitioners.</Empty>
       )}
     </SectionCard>
   );
@@ -566,22 +660,73 @@ function CallbackList({ w }: { w: W }) {
   );
 }
 function Members({ w }: { w: W }) {
+  const [query, setQuery] = useState("");
+  const [role, setRole] = useState("all");
+  const [status, setStatus] = useState("all");
+  const members = w.members.filter(
+    (m) =>
+      [m.name, m.email].some((v) => v.toLowerCase().includes(query.trim().toLowerCase())) &&
+      (role === "all" || m.role === role) &&
+      (status === "all" || (status === "active" ? m.isActive : !m.isActive)),
+  );
   return (
-    <SectionCard title="Organisation members">
-      <ul className="divide-y text-sm">
-        {w.members.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-            <div>
-              <p className="font-medium">{m.name || m.email}</p>
-              <p className="text-muted-foreground">{ROLE_WORKSPACE[m.role]}</p>
-            </div>
-            <StatusBadge
-              status={m.isActive ? "Active" : "Inactive"}
-              tone={m.isActive ? "success" : "neutral"}
-            />
-          </li>
-        ))}
-      </ul>
+    <SectionCard title="Organisation members" description="Existing membership assignments.">
+      <div className="space-y-2">
+        <input
+          aria-label="Search members"
+          className={filterField}
+          placeholder="Name or email"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <select
+            aria-label="Member role"
+            className={filterField}
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+          >
+            <option value="all">All roles</option>
+            {Object.entries(ROLE_WORKSPACE).map(([key, name]) => (
+              <option value={key} key={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Member status"
+            className={filterField}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {members.length} of {w.members.length} loaded members
+      </p>
+      {members.length ? (
+        <ul className="divide-y text-sm">
+          {members.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium break-words">{m.name || m.email}</p>
+                {m.name && <p className="break-words text-xs text-muted-foreground">{m.email}</p>}
+                <p className="text-muted-foreground">{ROLE_WORKSPACE[m.role]}</p>
+              </div>
+              <StatusBadge
+                status={m.isActive ? "Active" : "Inactive"}
+                tone={m.isActive ? "success" : "neutral"}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No matching members.</Empty>
+      )}
     </SectionCard>
   );
 }

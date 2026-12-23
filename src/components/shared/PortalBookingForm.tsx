@@ -11,6 +11,7 @@ import {
   clinicDate,
   type MonthAvailability,
 } from "@/lib/portal-appointments";
+import { sameDayPatientAppointments } from "@/lib/portal-loaded-appointments";
 import type { PortalWorkspace } from "@/lib/portal-types";
 
 const field = "w-full rounded-md border bg-background p-2.5 text-sm";
@@ -73,6 +74,10 @@ export function BookingForm({
           ...s,
           available: true,
         }))
+      : [];
+  const existingVisits =
+    clinic && patient
+      ? sameDayPatientAppointments(w.appointments, patient.id, day, clinic.timezone)
       : [];
   const selected = slots.find((s) => s.startsAt === start && s.available);
   const organizationId = w.organization.id;
@@ -333,6 +338,32 @@ export function BookingForm({
             not visible here.
           </p>
         </>
+      )}
+      {existingVisits.length > 0 && (
+        <div
+          role="status"
+          className="space-y-2 rounded-md border border-warning/30 bg-warning/5 p-3 text-sm"
+        >
+          <p className="font-medium">Existing appointments on this date</p>
+          <ul className="space-y-1 text-xs">
+            {existingVisits.map((a) => (
+              <li key={a.id}>
+                {a.practitionerName} ·{" "}
+                {new Date(a.startsAt).toLocaleTimeString("en-IN", {
+                  hour: "numeric",
+                  minute: "2-digit",
+                  timeZone: clinic.timezone,
+                })}{" "}
+                · {a.type}
+                {a.practitionerId === practitionerId ? " (same practitioner)" : ""}
+              </li>
+            ))}
+          </ul>
+          <p>
+            Review the loaded appointments before booking another visit. Additional visits are
+            allowed; final availability is checked by the database.
+          </p>
+        </div>
       )}
       <label className={label}>
         Appointment type

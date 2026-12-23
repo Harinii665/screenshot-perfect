@@ -84,8 +84,8 @@ function example(role: AppRole): PortalWorkspace {
     ],
   };
 }
-function mount(role: AppRole, two = false) {
-  const workspace = example(role);
+function mount(role: AppRole, two = false, overrides: Partial<PortalWorkspace> = {}) {
+  const workspace = { ...example(role), ...overrides };
   const data: PortalData = {
     profile: { id: "user", email: "user@example.org", name: "Signed-in user" },
     memberships: [
@@ -187,4 +187,73 @@ it("does not expose local OCR through a hand-edited staff portal URL", () => {
   mount("operations_staff");
   expect(screen.getByRole("heading", { name: "Operations Workspace" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Medical Documents" })).not.toBeInTheDocument();
+});
+
+it("filters administrator members by search, role and status", () => {
+  section = "users";
+  mount("administrator", false, {
+    members: [
+      {
+        id: "1",
+        name: "Doctor Active",
+        email: "active@example.org",
+        role: "doctor",
+        isActive: true,
+      },
+      {
+        id: "2",
+        name: "Doctor Inactive",
+        email: "inactive@example.org",
+        role: "doctor",
+        isActive: false,
+      },
+      {
+        id: "3",
+        name: "Patient Active",
+        email: "patient@example.org",
+        role: "patient",
+        isActive: true,
+      },
+    ],
+  });
+  fireEvent.change(screen.getByLabelText("Member role"), { target: { value: "doctor" } });
+  expect(screen.queryByText("Patient Active")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Member status"), { target: { value: "inactive" } });
+  expect(screen.queryByText("Doctor Active")).not.toBeInTheDocument();
+  expect(screen.getByText("Doctor Inactive")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search members"), { target: { value: "not found" } });
+  expect(screen.getByText("No matching members.")).toBeInTheDocument();
+});
+
+it("shows practitioner booking status and filters the loaded practitioner list", () => {
+  section = "practitioners";
+  mount("administrator", false, {
+    practitioners: [
+      {
+        id: "1",
+        name: "Dr. Active",
+        specialty: "Cardiology",
+        hasAccount: true,
+        isActive: true,
+        isBookable: true,
+        durationMinutes: 30,
+      },
+      {
+        id: "2",
+        name: "Dr. Inactive",
+        specialty: "Neurology",
+        hasAccount: false,
+        isActive: false,
+        isBookable: false,
+        durationMinutes: 45,
+      },
+    ],
+  });
+  fireEvent.change(screen.getByLabelText("Search practitioners"), {
+    target: { value: "neurology" },
+  });
+  expect(screen.queryByText("Dr. Active")).not.toBeInTheDocument();
+  expect(screen.getByText("Dr. Inactive")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Practitioner status"), { target: { value: "bookable" } });
+  expect(screen.getByText("No matching practitioners.")).toBeInTheDocument();
 });

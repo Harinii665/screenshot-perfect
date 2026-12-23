@@ -295,6 +295,7 @@ export function summarizeReception(call: DemoCall): ReceptionSummary {
   if (call.restoredSummary) return call.restoredSummary;
   const caller = call.messages.filter(message => message.speaker === "Caller");
   const topics = new Set(caller.map(message => message.intent ?? classifyReceptionInput(message.text, message.language)));
+  if (call.bookingRequested || call.bookingId) topics.add("booking");
   if (call.transferRequested) topics.add("staff");
   if (call.status === "callback") topics.add("callback");
   return { topics: [...topics], languages: [...new Set(caller.map(message => message.language))], callerTurns: caller.length };

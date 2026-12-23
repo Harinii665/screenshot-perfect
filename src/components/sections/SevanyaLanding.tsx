@@ -317,7 +317,7 @@ function PatientPreview() {
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-xl border p-3">
                 <CalendarDays className="size-4 text-primary" aria-hidden="true" />
-                <p className="mt-2 text-xs text-muted-foreground">Next appointment</p>
+                <p className="mt-2 text-xs text-muted-foreground">Next appointment (demo date)</p>
                 <p className="mt-1 text-xl font-semibold">{next?.time ?? "—"}</p>
                 {next && (
                   <p className="mt-1 text-xs text-muted-foreground">{formatDate(next.date)}</p>

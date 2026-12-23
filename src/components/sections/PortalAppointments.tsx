@@ -99,7 +99,10 @@ export function PortalAppointments({
     const offset = (page - 1) * PAGE_SIZE;
     const shown = items.slice(offset, offset + PAGE_SIZE);
     return (
-      <SectionCard title={heading} description={items.length + " appointments"}>
+      <SectionCard
+        title={heading}
+        description={items.length + (items.length === 1 ? " appointment" : " appointments")}
+      >
         {items.length ? (
           <ul aria-label={heading} className="space-y-3">
             {shown.map((a) => (

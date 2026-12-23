@@ -497,3 +497,33 @@ it("patient follow-up view filters unrelated records", () => {
   expect(screen.queryByText("Unrelated follow-up")).not.toBeInTheDocument();
   expect(screen.queryByText("Consultation A")).not.toBeInTheDocument();
 });
+
+it("warns about a loaded same-day visit but permits another non-overlapping booking", async () => {
+  const w = workspace("patient");
+  const day = calendarDayPlus(clinicDate(new Date(), w.clinic!.timezone), 1);
+  let target = day;
+  while (!candidateSlots(w.clinic!, target, 30).length) target = calendarDayPlus(target, 1);
+  const slots = candidateSlots(w.clinic!, target, 30);
+  w.appointments = [
+    {
+      ...w.appointments[0]!,
+      patientId: w.patients[0]!.id,
+      practitionerId: "doctor-a",
+      startsAt: slots[0]!.startsAt,
+    },
+  ];
+  const saved = vi.fn();
+  vi.mocked(bookPortalAppointment).mockResolvedValue({ ok: true, appointmentId: "second" });
+  render(<BookingForm workspace={w} onSaved={saved} />);
+  fireEvent.click(screen.getByRole("button", { name: "Practitioner" }));
+  fireEvent.click(screen.getByRole("option", { name: /Dr. Example/ }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: target } });
+  expect(screen.getByText("Existing appointments on this date")).toBeInTheDocument();
+  expect(screen.getByText(/same practitioner/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Requested time"), {
+    target: { value: slots[1]!.startsAt },
+  });
+  expect(screen.getByRole("button", { name: "Book appointment" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Book appointment" }));
+  await waitFor(() => expect(saved).toHaveBeenCalledWith("second"));
+});

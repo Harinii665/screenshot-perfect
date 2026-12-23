@@ -205,3 +205,38 @@ it("can update an existing complete patient's phone without re-registering", asy
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(registerPortalPatient).not.toHaveBeenCalled();
 });
+
+it("shows upcoming and historical appointments belonging to the selected patient and keeps booking available", () => {
+  const w = bookableWorkspace();
+  const appointment = {
+    id: "next",
+    patientId: "one",
+    startsAt: new Date(Date.now() + 86400000).toISOString(),
+    patientName: "Fictional Patient",
+    practitionerName: "Dr. Upcoming",
+    status: "confirmed",
+    type: "Consultation",
+    location: "Room 1",
+  };
+  w.appointments = [
+    appointment,
+    {
+      ...appointment,
+      id: "past",
+      practitionerName: "Dr. Past",
+      startsAt: new Date(Date.now() - 86400000).toISOString(),
+      status: "completed",
+    },
+    { ...appointment, id: "other", patientId: "two", practitionerName: "Dr. Another" },
+  ];
+  render(<PortalRegistration workspace={w} refresh={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Search patients"), { target: { value: "PT-1" } });
+  expect(screen.getByText(/Next upcoming appointment/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Dr. Upcoming/).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByText("View appointments (2)"));
+  expect(screen.getByText(/Dr. Past/)).toBeInTheDocument();
+  expect(screen.queryByText(/Dr. Another/)).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /Book appointment for Fictional Patient/ }),
+  ).toBeEnabled();
+});

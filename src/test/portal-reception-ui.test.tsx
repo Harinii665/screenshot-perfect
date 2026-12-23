@@ -409,3 +409,75 @@ it("routes an AI-inferred booking into the existing confirmation workflow withou
   );
   expect(bookPortalAppointment).not.toHaveBeenCalled();
 });
+
+it("retains the caller turn, enquiry and transcript through staff handover and saving", async () => {
+  vi.mocked(logPortalTestCall).mockResolvedValue({ ok: true, callId });
+  render(<PortalCallCentre workspace={workspace} refresh={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Scenario"), { target: { value: "busy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start simulated call" }));
+  fireEvent.change(screen.getByLabelText("Type a request instead"), {
+    target: { value: "I want to speak to a human" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+  await screen.findByRole("button", { name: "Answer as staff" });
+  expect(screen.getByRole("region", { name: "Enquiry summary" })).toHaveTextContent(
+    "1 caller turn",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Answer as staff" }));
+  expect(screen.getByRole("region", { name: "Enquiry summary" })).toHaveTextContent(
+    "Staff assistance",
+  );
+  expect(screen.getByText("I want to speak to a human")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "End call" }));
+  expect(screen.getByRole("region", { name: "Enquiry summary" })).toHaveTextContent(
+    "1 caller turn",
+  );
+  fireEvent.click(screen.getByLabelText("Enquiry resolved during test"));
+  fireEvent.click(screen.getByRole("button", { name: "Save call record" }));
+  await waitFor(() =>
+    expect(logPortalTestCall).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        humanHandled: true,
+        transferRequested: true,
+        topics: ["staff"],
+      }),
+    }),
+  );
+});
+
+it("shows the current resolved callback status alongside the original call status", () => {
+  render(
+    <PortalCallCentre
+      workspace={{
+        ...workspace,
+        calls: [
+          {
+            id: callId,
+            startedAt: "2026-12-21T03:30:00Z",
+            language: "English",
+            status: "callback",
+            category: "callback",
+            outcome: "callback_scheduled",
+            handoverNotes: null,
+          },
+        ],
+        callbacks: [
+          {
+            id: cbId,
+            callId,
+            callerName: "Arjun Test",
+            callerPhone: "+12025550101",
+            reason: null,
+            preferredTime: null,
+            status: "resolved",
+          },
+        ],
+      }}
+      refresh={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Callback requested", { selector: "span" })).toBeInTheDocument();
+  expect(screen.getByText("Linked callback status:")).toBeInTheDocument();
+  expect(screen.getByText("Resolved", { selector: "span" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create callback request" })).not.toBeInTheDocument();
+});

@@ -264,6 +264,7 @@ function SignIn() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(true);
   function changeMode(next: typeof mode) {
     setMode(next);
     setPassword("");
@@ -273,6 +274,7 @@ function SignIn() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    setMessageIsError(true);
     if (register && (password.length < 12 || password !== confirm)) {
       setMessage("Use at least 12 characters and ensure passwords match.");
       return;
@@ -284,6 +286,7 @@ function SignIn() {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: window.location.origin + "/portal?recovery=reset",
         });
+        setMessageIsError(!!error);
         setMessage(
           error
             ? "Unable to request a reset link. Please try again later."
@@ -298,6 +301,7 @@ function SignIn() {
             emailRedirectTo: window.location.origin + "/portal",
           },
         });
+        setMessageIsError(!!error);
         setMessage(
           error
             ? "Could not create account. Check your details or try again later."
@@ -309,6 +313,7 @@ function SignIn() {
           setMessage("Unable to sign in. Check your email, password and confirmation status.");
       }
     } catch {
+      setMessageIsError(true);
       setMessage("Authentication is temporarily unavailable.");
     } finally {
       setBusy(false);
@@ -396,7 +401,15 @@ function SignIn() {
             {mode === "signin" ? "Create account" : "Back to sign in"}
           </Button>
           {message && (
-            <p role="status" className="text-sm text-muted-foreground">
+            <p
+              role={messageIsError ? "alert" : "status"}
+              className={
+                "rounded-md border p-3 text-sm " +
+                (messageIsError
+                  ? "border-destructive/30 bg-destructive/5 text-destructive"
+                  : "bg-muted/30 text-foreground")
+              }
+            >
               {message}
             </p>
           )}

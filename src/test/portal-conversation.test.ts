@@ -421,3 +421,46 @@ it("can clear a morning preference before any date has been selected", async () 
   expect(next.state.preference?.period).toBeUndefined();
   expect(api.availability).not.toHaveBeenCalled();
 });
+
+it("warns about a same-doctor same-day appointment before booking, without blocking a separate slot", async () => {
+  const api = services();
+  const withVisits = {
+    ...w,
+    appointments: [
+      {
+        id: "old",
+        patientId: "patient1",
+        practitionerId: doctor.id,
+        startsAt: "2026-12-22T03:30:00Z",
+        status: "confirmed",
+        type: "Consultation",
+        patientName: "Fictional Patient",
+        practitionerName: doctor.name,
+        location: "Room 1",
+      },
+    ],
+  };
+  const state: BookingState = {
+    step: "slot",
+    patientId: "patient1",
+    doctor,
+    date: "2026-12-22",
+    slots: [slot],
+    offset: 0,
+  };
+  const review = await advanceBooking(state, "1", "English", withVisits, api, now);
+  expect(review.message).toContain("already show an appointment");
+  expect(api.book).not.toHaveBeenCalled();
+  const booked = await advanceBooking(review.state, "yes", "English", withVisits, api, now);
+  expect(booked.bookedId).toBe("appt1");
+  expect(api.book).toHaveBeenCalledTimes(1);
+  const other = await advanceBooking(
+    { ...state, patientId: "different-patient" },
+    "1",
+    "English",
+    withVisits,
+    services(),
+    now,
+  );
+  expect(other.message).not.toContain("already show an appointment");
+});
