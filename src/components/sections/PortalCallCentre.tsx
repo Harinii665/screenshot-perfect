@@ -98,8 +98,8 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
     <div className="space-y-5">
       <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm">
         Browser-based test calls only. No telephone connection. Use fictional phrases and records.
-        Save a finished call before refreshing, signing out or leaving this page. Audio and
-        transcripts are not saved to the organisation's database.
+        Closed-scenario calls save automatically when ended. Save other calls manually before
+        leaving. Audio and transcripts are not saved to the organisation's database.
       </div>
       {settings ? (
         <ReceptionProvider sessionOnly initialSettings={settings}>
@@ -400,6 +400,18 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
     setStaffBooking(false);
   }
 
+  const attempted = useRef("");
+  useEffect(() => {
+    if (
+      finished &&
+      latest?.scenario === "closed" &&
+      attempted.current !== latest.id &&
+      !busyRef.current
+    ) {
+      attempted.current = latest.id;
+      void save();
+    }
+  });
   async function save() {
     if (!latest || busyRef.current) return;
     const data = testCallMetadata(w.organization.id, latest, resolved);
@@ -599,6 +611,7 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
       >
         {active?.status === "ai" && !staffBooking && (
           <CloudReception
+            privateOrg={w.organization.id}
             key={"cloud" + active.id}
             callId={active.id}
             language={active.language}

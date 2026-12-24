@@ -22,6 +22,7 @@ export function CloudReception({
   language,
   languages,
   callId,
+  privateOrg,
   bookingActive,
   onBookingTurn,
   allowAIUnderstanding = true,
@@ -31,6 +32,7 @@ export function CloudReception({
   language: Language;
   languages: Language[];
   callId: string;
+  privateOrg?: string;
   bookingActive?: boolean;
   onBookingTurn?: BookingTurnHandler;
   allowAIUnderstanding?: boolean;
@@ -80,17 +82,20 @@ export function CloudReception({
   async function activate() {
     const signal = begin();
     try {
-      const data = await voice(code, lang, { action: "check" }, signal);
+      const credential = privateOrg ? "org:" + privateOrg : code;
+      const data = await voice(credential, lang, { action: "check" }, signal);
       if (!data.ok) throw new Error();
       if (!signal.aborted) {
-        audio.setCloudCode(code);
+        audio.setCloudCode(credential);
         setCode("");
       }
     } catch (e) {
       if (!signal.aborted)
         setNotice(
           e instanceof Error && e.message === "403"
-            ? "Check the demo code."
+            ? privateOrg
+              ? "Sign in again with an active reception account."
+              : "Check the demo code."
             : "AI mode unavailable. Check deployment settings or use the browser demo.",
         );
     } finally {
@@ -381,16 +386,18 @@ export function CloudReception({
             void activate();
           }}
         >
-          <input
-            className="min-w-0 flex-1 rounded border bg-background p-2"
-            type="password"
-            autoComplete="off"
-            aria-label="Demo access code"
-            placeholder="Demo access code"
-            value={code}
-            onChange={(e) => setCode(e.target.value.trim())}
-          />
-          <Button size="sm" disabled={busy || !code}>
+          {!privateOrg && (
+            <input
+              className="min-w-0 flex-1 rounded border bg-background p-2"
+              type="password"
+              autoComplete="off"
+              aria-label="Demo access code"
+              placeholder="Demo access code"
+              value={code}
+              onChange={(e) => setCode(e.target.value.trim())}
+            />
+          )}
+          <Button size="sm" disabled={busy || (!code && !privateOrg)}>
             Enable AI voice
           </Button>
         </form>

@@ -1,3 +1,4 @@
+import { Timeline } from "./ChartFiles";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/shared/SectionCard";
@@ -133,6 +134,7 @@ function Details({
           Record {patient?.recordNumber} · Times in {w.clinic?.timezone ?? "UTC"}
         </p>
         <Facts facts={facts} />
+        <Timeline w={w} patient={id} />
         <p className="mt-4 text-xs text-muted-foreground">
           Clinical notes, allergies, medication history and diagnostic results are not connected.
           Missing information must not be interpreted as a normal finding.

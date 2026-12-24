@@ -34,6 +34,12 @@ export function AccountPortal() {
   const [recovery, setRecovery] = useState(false);
   const [recoveryVerified, setRecoveryVerified] = useState(false);
   useEffect(() => {
+    const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+    if (invite && /^[a-f0-9]{64}$/.test(invite)) {
+      sessionStorage.setItem("sevanya.join", invite);
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
+
     const url = new URL(window.location.href);
     const reset = url.searchParams.get("recovery") === "reset";
     if (reset || recoveryRequestedAtStartup || recoveryUserId) setRecovery(true);

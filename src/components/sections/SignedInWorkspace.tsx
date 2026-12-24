@@ -1,3 +1,6 @@
+import { Entry, Insights, Returns, Inbox } from "./Continuity";
+import { Timeline, DoctorReports } from "./ChartFiles";
+import { isVisitToday } from "@/lib/portal-visit";
 import { VisitPanel } from "./VisitPanel";
 import { MemberControl, HoursControl, ReceptionControl } from "./PortalAdminControls";
 import { isUpcomingAppointment } from "@/lib/portal-appointment-search";
@@ -288,10 +291,42 @@ function PortalSection({
   refresh: () => void;
   acceptRefresh: () => void;
 }) {
-  if (section === "") return <Dashboard w={w} />;
+  if (section === "")
+    return (
+      <div className="space-y-4">
+        <Dashboard w={w} />
+        {w.role === "management" && <Insights w={w} />}
+        {w.role === "operations_staff" && <Inbox w={w} />}
+        {w.role === "patient" && <Returns w={w} refresh={refresh} reminders />}
+      </div>
+    );
+  if (w.role === "administrator") {
+    if (section === "appointments") return <AppointmentList w={w} appointments={w.appointments} />;
+    if (section === "patient-directory") return <PatientList w={w} />;
+    if (section === "call-centre")
+      return (
+        <div className="space-y-4">
+          <SectionCard title="Call history · read only">
+            {w.calls.map((c) => (
+              <p className="border-b py-2" key={c.id}>
+                {new Date(c.startedAt).toLocaleString()} · {c.category} · {c.language} ·{" "}
+                {c.outcome ?? c.status}
+              </p>
+            ))}
+            {!w.calls.length && "No calls loaded."}
+          </SectionCard>
+          <CallbackList w={w} />
+        </div>
+      );
+  }
   if (section === "appointments") return <PortalAppointments workspace={w} refresh={refresh} />;
   if (section === "follow-ups")
-    return <PortalAppointments workspace={w} refresh={refresh} mode="follow-ups" />;
+    return (
+      <div className="space-y-4">
+        <Returns w={w} refresh={refresh} />
+        <PortalAppointments workspace={w} refresh={refresh} mode="follow-ups" />
+      </div>
+    );
   if (section === "schedule") return <AppointmentList w={w} appointments={w.appointments} />;
   if (section === "pre-visit-overview")
     return <PortalPreVisitOverview workspace={w} service={preVisitService} />;
@@ -312,13 +347,30 @@ function PortalSection({
       />
     );
   if (section === "medical-documents" && w.role === "patient")
-    return <DemoDocuments mode="patient" />;
+    return (
+      <div className="space-y-4">
+        <DemoDocuments mode="patient" workspace={w} />
+        {w.patients.map((p) => (
+          <Timeline key={p.id} w={w} patient={p.id} />
+        ))}
+      </div>
+    );
   if (section === "document-review" && w.role === "doctor")
-    return <DemoDocuments mode="clinician" />;
+    return (
+      <>
+        <DoctorReports w={w} />
+        <DemoDocuments mode="clinician" />
+      </>
+    );
   if (section === "ai-assistant" && w.role === "patient")
     return <PortalPatientAssistant workspace={w} />;
   if (section === "notifications" && w.role === "patient")
-    return <PortalPatientNotifications workspace={w} />;
+    return (
+      <div className="space-y-4">
+        <Returns w={w} refresh={refresh} reminders />
+        <PortalPatientNotifications workspace={w} />
+      </div>
+    );
   if (section === "receptionist-settings" && w.role === "administrator")
     return (
       <div className="space-y-4" key={w.organization.id + w.clinic?.version}>
@@ -346,23 +398,39 @@ function PortalSection({
         <div className="space-y-4">
           <VisitPanel w={w} refresh={refresh} />
           <PortalRegistration workspace={w} refresh={refresh} />
+          <details className="rounded-lg border bg-card p-4">
+            <summary className="cursor-pointer font-medium">
+              Assist with a fictional document
+            </summary>
+            <DemoDocuments mode="patient" workspace={w} />
+          </details>
         </div>
         <InvitePanel workspace={w} refresh={refresh} />
       </div>
     );
   if (section === "check-in" || section === "queue-centre")
-    return <PortalVisitFlow workspace={w} refresh={refresh} mode={section} />;
+    return (
+      <div className="space-y-4">
+        <PortalVisitFlow workspace={w} refresh={refresh} mode={section} />
+        {section === "check-in" && w.role === "operations_staff" && (
+          <Entry w={w} refresh={refresh} />
+        )}
+      </div>
+    );
   if (section === "consultations") return <PortalConsultations workspace={w} refresh={refresh} />;
   if (section === "visit-status")
     return (
       <div className="space-y-4">
         <VisitPanel w={w} refresh={refresh} queue />
+        <Entry w={w} refresh={refresh} />
         <AppointmentList
           w={w}
           appointments={w.appointments.filter(
             (a) =>
               ["checked_in", "waiting", "in_consultation"].includes(a.status) ||
-              isUpcomingAppointment(a, new Date()),
+              isUpcomingAppointment(a, new Date()) ||
+              (["scheduled", "confirmed"].includes(a.status) &&
+                isVisitToday(a, w.clinic?.timezone ?? "Asia/Kolkata")),
           )}
           heading="Upcoming and active visits"
         />
@@ -374,7 +442,13 @@ function PortalSection({
       </div>
     );
   if (section === "call-centre") return <PortalCallCentre workspace={w} refresh={refresh} />;
-  if (section === "enquiries") return <PortalCallbacks workspace={w} refresh={refresh} />;
+  if (section === "enquiries")
+    return (
+      <div className="space-y-4">
+        <Inbox w={w} />
+        <PortalCallbacks workspace={w} refresh={refresh} />
+      </div>
+    );
   if (section === "organisations" || section === "scheduling-policies")
     return (
       <div className="space-y-4">
@@ -758,7 +832,7 @@ function CallbackList({ w }: { w: W }) {
         to="/portal"
         search={{ section: w.role === "administrator" ? "call-centre" : "enquiries" }}
       >
-        Manage callbacks
+        {w.role === "administrator" ? "View call history" : "Manage callbacks"}
       </Link>
       {open.length ? (
         <ul className="divide-y text-sm">

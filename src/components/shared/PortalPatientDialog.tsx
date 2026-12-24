@@ -21,6 +21,7 @@ export function PortalPatientDialog({
   initialMode,
   initialPatientId,
   fixedType,
+  plan,
   onClose,
   refresh,
   onBooked,
@@ -29,6 +30,7 @@ export function PortalPatientDialog({
   workspace: PortalWorkspace;
   initialMode: "booking" | "registration";
   initialPatientId?: string | undefined;
+  plan?: import("@/lib/continuity").Plan | undefined;
   fixedType?: string | undefined;
   onClose: () => void;
   refresh: () => void;
@@ -136,6 +138,7 @@ export function PortalPatientDialog({
               workspace={bookingWorkspace}
               fixedPatient={fixedPatient}
               fixedType={fixedType}
+              plan={plan}
               onRegister={mayRegister && !fixedPatient ? () => setMode("registration") : undefined}
               onBusy={setBusy}
               onSaved={(appointmentId) => {

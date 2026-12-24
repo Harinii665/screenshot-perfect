@@ -132,22 +132,29 @@ export function PortalAppointments({
                 {a.queueToken && (
                   <p className="mt-2 text-sm font-medium">Queue token: {a.queueToken}</p>
                 )}
+                {["scheduled", "confirmed"].includes(a.status) &&
+                  Date.parse(a.startsAt) <= now.getTime() && (
+                    <p className="text-sm my-2">
+                      Start time passed. Confirm arrival with reception or book a new time.
+                    </p>
+                  )}
                 <MoveVisit key={a.id + a.startsAt} visit={a} w={w} refresh={refresh} />
-                {appointmentChanges(w.role, a.status).length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
-                    {appointmentChanges(w.role, a.status).map((status) => (
-                      <Button
-                        key={status}
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => setPending({ appointment: a, status })}
-                      >
-                        {status === "confirmed" ? "Confirm" : "Cancel appointment"}
-                      </Button>
-                    ))}
-                  </div>
-                )}
+                {(w.role !== "patient" || Date.parse(a.startsAt) > now.getTime()) &&
+                  appointmentChanges(w.role, a.status).length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
+                      {appointmentChanges(w.role, a.status).map((status) => (
+                        <Button
+                          key={status}
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setPending({ appointment: a, status })}
+                        >
+                          {status === "confirmed" ? "Confirm" : "Cancel appointment"}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
               </li>
             ))}
           </ul>
@@ -201,7 +208,7 @@ export function PortalAppointments({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           {followUps
-            ? "Track saved follow-up appointment bookings. Clinical follow-up recommendations are not connected yet. "
+            ? "Track saved follow-up appointment bookings. Use the recommendation above to link a return visit, or create a separate follow-up. "
             : ""}
           Times are shown in {w.clinic?.timezone ?? "Asia/Kolkata"}.
         </p>

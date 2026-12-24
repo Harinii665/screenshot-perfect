@@ -8,11 +8,19 @@ export async function voice(
   signal: AbortSignal,
   autoDetect = false,
 ) {
+  const access: Record<string, string> = {};
+  if (/^org:[a-f0-9-]{36}$/i.test(code)) {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw Error("403");
+    access["Authorization"] = "Bearer " + data.session.access_token;
+    access["x-voice-org"] = code.slice(4);
+  } else access["x-demo-code"] = code;
   const response = await fetch("/api/sevanya-voice", {
     method: "POST",
     signal,
     headers: {
-      "x-demo-code": code,
+      ...access,
       "x-language": autoDetect && input instanceof Blob ? "unknown" : locale[language],
       "Content-Type": input instanceof Blob ? input.type : "application/json",
     },

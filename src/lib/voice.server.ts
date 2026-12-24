@@ -1,3 +1,6 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { authorizedPortalRole } from "./portal-access.server";
 import { skipReceptionModel } from "./reception-phrases";
 import { hasContactLikeText } from "./portal-ai";
 import { z } from "zod";
@@ -30,9 +33,35 @@ export async function voiceRequest(req: Request) {
   const sarvam = process.env["SARVAM_API_KEY"];
   const groq = process.env["GROQ_API_KEY"];
   if (req.method !== "POST") return result({}, 405);
-  if (!code || code.length < 16 || !sarvam) return result({}, 503);
-  if (req.headers.get("x-demo-code") !== code) return result({}, 403);
-  // Best effort per warm instance. The private demo password is the primary guard.
+  if (!sarvam) return result({}, 503);
+  const org = req.headers.get("x-voice-org");
+  if (org) {
+    const authorization = req.headers.get("authorization") ?? "";
+    if (!z.uuid().safeParse(org).success || !authorization.startsWith("Bearer "))
+      return result({}, 403);
+    try {
+      const db = createClient<Database>(
+        process.env["SUPABASE_URL"]!,
+        process.env["SUPABASE_PUBLISHABLE_KEY"]!,
+        {
+          auth: { persistSession: false, autoRefreshToken: false },
+          global: { headers: { Authorization: authorization } },
+        },
+      );
+      const { data, error } = await db.auth.getUser(authorization.slice(7));
+      if (
+        error ||
+        !data.user ||
+        (await authorizedPortalRole(db, data.user.id, org)) !== "operations_staff"
+      )
+        return result({}, 403);
+    } catch {
+      return result({}, 403);
+    }
+  } else {
+    if (!code || code.length < 16) return result({}, 503);
+    if (req.headers.get("x-demo-code") !== code) return result({}, 403);
+  } // Best effort per warm instance.
   if (Date.now() - start >= 60000) {
     start = Date.now();
     count = 0;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/shared/SectionCard";
 import { acceptInvitation, createInvitation, revokeInvitation } from "@/lib/portal.functions";
@@ -8,6 +8,10 @@ const field = "w-full rounded-md border bg-background p-2.5 text-sm";
 
 export function InvitationAcceptance({ refresh }: { refresh: () => void }) {
   const [token, setToken] = useState("");
+  useEffect(() => {
+    const pending = sessionStorage.getItem("sevanya.join");
+    if (pending) setToken(pending);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   return (
@@ -25,6 +29,7 @@ export function InvitationAcceptance({ refresh }: { refresh: () => void }) {
             const r = await acceptInvitation({ data: { token: token.trim() } });
             if (r.ok) {
               setToken("");
+              sessionStorage.removeItem("sevanya.join");
               refresh();
             } else setMessage(r.error);
           } catch {
@@ -177,6 +182,21 @@ export function InvitePanel({
               }}
             >
               Copy code
+            </Button>{" "}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                navigator.clipboard.writeText(location.origin + "/portal#invite=" + token).then(
+                  () =>
+                    setMessage(
+                      "Private invitation link copied. Share only with the intended recipient.",
+                    ),
+                  () => setMessage("Copy the code manually."),
+                )
+              }
+            >
+              Copy invitation link
             </Button>
           </div>
         )}

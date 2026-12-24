@@ -1,3 +1,4 @@
+import { Recommend } from "./Continuity";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import {
@@ -461,6 +462,16 @@ function NoteEditor({
               onChange={(e) => update("followUp", e.target.value)}
             />
           </label>
+          {!note?.publishedAt && (
+            <details className="rounded-lg border p-3 text-sm">
+              <summary className="cursor-pointer">Preview what the patient will see</summary>
+              <p className="my-3 whitespace-pre-wrap">
+                {draft.patientSummary || "No summary entered."}
+              </p>
+              <strong>Follow-up instructions</strong>
+              <p className="whitespace-pre-wrap">{draft.followUp || "None entered."}</p>
+            </details>
+          )}
           {dirty && (
             <p className="rounded-md bg-muted p-3 text-sm">
               Unsaved edits. Save the draft before reviewing the patient summary. Refreshing or
@@ -516,6 +527,7 @@ function NoteEditor({
               </div>
             </div>
           )}
+          {note?.publishedAt && <Recommend w={w} id={visit.id} />}
           {note?.publishedAt && (
             <p className="text-xs text-muted-foreground">
               Published notes are read-only in this version.

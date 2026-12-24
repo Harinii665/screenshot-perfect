@@ -1,3 +1,4 @@
+import { care } from "@/lib/continuity";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { PortalAvailabilityCalendar } from "@/components/shared/PortalAvailabilityCalendar";
@@ -23,12 +24,14 @@ export function BookingForm({
   onSaved,
   fixedPatient,
   fixedType,
+  plan,
   onRegister,
   onBusy,
 }: {
   workspace: PortalWorkspace;
   onSaved: (appointmentId: string) => void;
   fixedPatient?: Patient | undefined;
+  plan?: import("@/lib/continuity").Plan | undefined;
   fixedType?: string | undefined;
   onRegister?: (() => void) | undefined;
   onBusy?: (busy: boolean) => void;
@@ -37,10 +40,11 @@ export function BookingForm({
   const [patientId, setPatientId] = useState(
     w.role === "patient" ? (w.patients[0]?.id ?? "") : (fixedPatient?.id ?? ""),
   );
-  const [practitionerId, setPractitionerId] = useState("");
-  const [day, setDay] = useState("");
+  const [practitionerId, setPractitionerId] = useState(plan?.provider ?? "");
+
   const today = clinic ? clinicDate(new Date(), clinic.timezone) : "";
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [day, setDay] = useState(plan && plan.date >= today ? plan.date : plan ? today : "");
+  const [month, setMonth] = useState((day || today).slice(0, 7));
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState<{
     key: string;
@@ -54,7 +58,9 @@ export function BookingForm({
   const practitioners = w.practitioners.filter((p) => p.isActive && p.isBookable);
   const patient =
     w.role === "patient"
-      ? w.patients[0]
+      ? plan
+        ? w.patients.find((p) => p.id === plan.patient)
+        : w.patients[0]
       : (fixedPatient ?? w.patients.find((p) => p.id === patientId));
   const practitioner = practitioners.find((p) => p.id === practitionerId);
   const staffAvailability = canReadLiveAvailability(w.role);
@@ -137,6 +143,14 @@ export function BookingForm({
     onBusy?.(true);
     setError("");
     try {
+      if (plan) {
+        const id = await care<string>(w.organization.id, "book", {
+          id: plan.id,
+          start: selected.startsAt,
+        });
+        onSaved(id);
+        return;
+      }
       const result = await bookPortalAppointment({
         data: {
           organizationId: w.organization.id,
@@ -201,7 +215,7 @@ export function BookingForm({
         placeholder="Search by practitioner or specialty"
         options={practitioners.map((p) => ({ id: p.id, name: p.name, detail: p.specialty }))}
         value={practitionerId}
-        disabled={busy}
+        disabled={busy || !!plan}
         onChange={(id) => {
           if (id !== practitionerId) {
             setPractitionerId(id);

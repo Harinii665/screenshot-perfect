@@ -1,3 +1,4 @@
+import { ShareFile } from "./ChartFiles";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText, ScanText, Trash2, Upload, LoaderCircle } from "lucide-react";
@@ -23,7 +24,13 @@ import {
 const loadEngine = createClientOnlyFn(() => import("@/lib/document-ocr.client"));
 
 const kinds: DocumentKind[] = ["Report", "Prescription", "Discharge summary", "Other"];
-export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "clinician" } = {}) {
+export function DemoDocuments({
+  mode = "demo",
+  workspace,
+}: {
+  workspace?: import("@/lib/portal-types").PortalWorkspace;
+  mode?: "demo" | "patient" | "clinician";
+} = {}) {
   const localPortal = mode !== "demo";
   const clinician = mode === "clinician";
   const [fictional, setFictional] = useState(false);
@@ -193,7 +200,13 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
         />
       )}
       <div className="mb-5 rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm">
-        {localPortal ? (
+        {workspace ? (
+          <p>
+            <strong>Local fictional document workflow.</strong> OCR runs locally. Only Share
+            reviewed document uploads the original and corrected text. Use fictional records only.
+            Downloaded files are unencrypted.
+          </p>
+        ) : localPortal ? (
           <>
             <strong>Local fictional document workflow.</strong> OCR and review happen in this
             browser. Nothing is uploaded or saved to the portal, and no document is linked to a
@@ -466,12 +479,23 @@ export function DemoDocuments({ mode = "demo" }: { mode?: "demo" | "patient" | "
           >
             {clinician ? "Complete clinician review locally" : "Mark reviewed for this session"}
           </Button>
+          {reviewed && workspace && file && (
+            <ShareFile
+              w={workspace}
+              file={file}
+              kind={kind}
+              pages={pages.map((p) => p.text)}
+              onShared={() => {}}
+            />
+          )}
           {reviewed && (
             <div className="space-y-3">
               <p role="status" className="text-sm text-primary">
                 {clinician
                   ? "Clinician review complete locally. Nothing has been published or saved to the patient's record."
-                  : "Review complete locally. This is not clinical verification. Nothing has been saved or shared."}
+                  : workspace
+                    ? "Local review complete. Only a clinician can record clinical review."
+                    : "Review complete locally. This is not clinical verification. Nothing has been saved or shared."}
               </p>
               {mode === "patient" && (
                 <div className="space-y-2">

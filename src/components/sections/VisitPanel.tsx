@@ -41,7 +41,7 @@ export function MoveVisit({ w, visit, refresh }: { visit: Visit } & Props) {
     w.organization.isFictional &&
     visit.patientId &&
     ["confirmed", "scheduled"].includes(visit.status) &&
-    Date.parse(visit.startsAt) > Date.now() &&
+    (Date.parse(visit.startsAt) > Date.now() || w.role === "operations_staff") &&
     !visit.queueToken
   );
   const staff = canReadLiveAvailability(w.role);
@@ -355,7 +355,13 @@ export function VisitPanel({ w, refresh, queue = false }: Props & { queue?: bool
                       {row.name} · {person.recordNumber} · {row.phone ?? "No phone"} ·{" "}
                       {row.email ?? "No email"}
                     </p>
-                    <p>{row.registration}</p>
+                    <p>
+                      {patient &&
+                      person.registration === "Complete" &&
+                      row.registration === "Not submitted"
+                        ? "Already verified. Confirming unchanged details again is optional."
+                        : row.registration}
+                    </p>
                     {(!patient ||
                       ["Not submitted", "Details changed"].includes(row.registration)) && (
                       <Button size="sm" disabled={busy} onClick={() => void submit(row)}>
