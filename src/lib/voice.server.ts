@@ -75,7 +75,7 @@ export async function voiceRequest(req: Request) {
   try {
     if (type !== "application/json") {
       const lang = z.union([locale, z.literal("unknown")]).safeParse(req.headers.get("x-language"));
-      if (!lang.success || !["audio/webm", "audio/mp4", "audio/ogg"].includes(type))
+      if (!lang.success || !["audio/webm", "audio/mp4", "audio/ogg", "audio/wav"].includes(type))
         return result({}, 400);
       const bytes = await readBoundedBody(req, 900000);
       const audio = new Blob([bytes.buffer], { type });
@@ -85,10 +85,50 @@ export async function voiceRequest(req: Request) {
       form.append("language_code", lang.data);
       form.append("model", "saaras:v4");
       form.append("mode", "transcribe");
-      const data = await provider("https://api.sarvam.ai/speech-to-text", headers, form);
+      let response: Response;
+      try {
+        response = await fetch("https://api.sarvam.ai/speech-to-text", {
+          method: "POST",
+          headers,
+          body: form,
+          signal: AbortSignal.timeout(14000),
+        });
+      } catch (err) {
+        return result(
+          {
+            code:
+              err instanceof Error && err.name === "TimeoutError" ? "stt_timeout" : "stt_network",
+          },
+          502,
+        );
+      }
+      // Only return fixed categories. Never log or expose provider bodies.
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const status = response.status;
+        const detail = String(data?.error?.message ?? data?.detail ?? "");
+        const code =
+          status === 401 || status === 403
+            ? "stt_access"
+            : status === 402
+              ? "stt_billing"
+              : status === 429
+                ? "stt_limit"
+                : status >= 500
+                  ? "stt_provider"
+                  : /model|language_code|mode\b/i.test(detail)
+                    ? "stt_model"
+                    : /file|format|codec|audio/i.test(detail)
+                      ? "stt_audio"
+                      : "stt_input";
+        return result({ code }, 502);
+      }
+      if (typeof data?.transcript !== "string") return result({ code: "stt_response" }, 502);
+      const text = data.transcript.trim();
+      if (!text || text.length > 300) return result({ code: text ? "stt_long" : "stt_empty" }, 422);
       const detected = locale.safeParse(data.language_code);
       return result({
-        text: z.string().trim().min(1).max(300).parse(data.transcript),
+        text,
         ...(lang.data === "unknown" && detected.success ? { locale: detected.data } : {}),
       });
     }

@@ -1,3 +1,4 @@
+import { prepareRecording } from "./voice-recording";
 import type { Language, DemoIntent } from "./receptionist";
 
 export const locale = { English: "en-IN", Hindi: "hi-IN", Telugu: "te-IN" };
@@ -16,6 +17,7 @@ export async function voice(
     access["Authorization"] = "Bearer " + data.session.access_token;
     access["x-voice-org"] = code.slice(4);
   } else access["x-demo-code"] = code;
+  if (input instanceof Blob) input = await prepareRecording(input);
   const response = await fetch("/api/sevanya-voice", {
     method: "POST",
     signal,
@@ -26,7 +28,14 @@ export async function voice(
     },
     body: input instanceof Blob ? input : JSON.stringify({ ...input, locale: locale[language] }),
   });
-  if (!response.ok) throw new Error(String(response.status));
+  if (!response.ok) {
+    if (input instanceof Blob) {
+      const data = await response.json().catch(() => null);
+      if (typeof data?.code === "string" && /^stt_[a-z]{1,16}$/.test(data.code))
+        throw new Error(data.code);
+    }
+    throw new Error(String(response.status));
+  }
   return (await response.json()) as {
     ok?: boolean;
     text?: string;

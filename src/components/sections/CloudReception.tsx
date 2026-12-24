@@ -1,3 +1,4 @@
+import { recognitionNotice } from "@/lib/voice-recording";
 import { skipReceptionModel } from "@/lib/reception-phrases";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -187,12 +188,12 @@ export function CloudReception({
       recordTiming();
       setText("");
       setNotice("");
-    } catch {
+    } catch (err) {
       if (!signal.aborted) {
         setHandsFree(false);
         setNotice(
           stage === "recognition"
-            ? `Couldn’t recognize ${lang} speech. Click Start listening and try again, or type the same question.`
+            ? recognitionNotice(err)
             : "The request could not be processed. Your text is still in the text box; try sending it again.",
         );
       }
