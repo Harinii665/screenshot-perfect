@@ -20,6 +20,27 @@ export async function applyAdminChange(
       "Change not confirmed. Refresh records and check access and current values before retrying.",
   } as const;
   if ((await authorizedPortalRole(db, userId, org)) !== "administrator") return failed;
+  if (change.kind === "reception") {
+    const saved = await db
+      .from("clinic_settings")
+      .update({
+        routing_mode: change.mode,
+        overflow_timeout_seconds: change.timeout,
+        supported_languages: change.languages,
+        default_language: change.defaultLanguage,
+        greetings: change.greetings,
+        overflow_enabled: change.overflow,
+        after_hours_enabled: change.afterHours,
+        staff_handover_enabled: change.handover,
+        callback_enabled: change.callback,
+        language_switch_enabled: change.languageSwitch,
+      })
+      .eq("organization_id", org)
+      .eq("updated_at", change.version)
+      .select("organization_id")
+      .single();
+    return saved.error || saved.data?.organization_id !== org ? failed : { ok: true };
+  }
   if (change.kind === "hours") {
     const saved = await db
       .from("clinic_settings")

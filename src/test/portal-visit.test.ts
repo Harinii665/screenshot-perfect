@@ -239,3 +239,11 @@ it("marks a checked-in visit waiting through the audited transition RPC", async 
     p_status: "waiting",
   });
 });
+it("explains why an active consultation cannot be moved back to waiting", async () => {
+  const { db, rpc } = dbMock({ status: "in_consultation" });
+  expect(await placePortalVisitInQueue(db, "user", request, now)).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/already started/i),
+  });
+  expect(rpc).not.toHaveBeenCalled();
+});

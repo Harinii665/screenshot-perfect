@@ -91,6 +91,15 @@ export async function placePortalVisitInQueue(
   ]);
   if (visit.error || !visit.data || clinic.error || !clinic.data) return denied;
   const today = clinicDate(now, clinic.data.timezone);
+  if (visit.data.status === "in_consultation")
+    return {
+      ok: false,
+      error: "Consultation already started. No queue change is needed. Refresh records.",
+    };
+  if (visit.data.status === "completed")
+    return { ok: false, error: "This visit is already complete. Refresh records." };
+  if (visit.data.status === "waiting")
+    return { ok: false, error: "This patient is already waiting. Refresh records." };
   if (
     !today ||
     !visit.data.starts_at ||

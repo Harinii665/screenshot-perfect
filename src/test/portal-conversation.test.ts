@@ -1,3 +1,4 @@
+import { classifyReceptionInput } from "@/lib/receptionist";
 import { parseSpokenPhone } from "@/lib/portal-spoken-input";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -662,4 +663,48 @@ it.each([
   );
   expect(r.state.step).toBe("newName");
   expect(r.message).toContain("పేషెంట్");
+});
+
+it.each([
+  "मुझे रशिम से बात करना है",
+  "मुझे रिसेप्शन से बात करना है",
+  "Can you connect me with someone",
+  "నాకు రిసెప్షన్ తో మాట్లాడాలి",
+  "mujhe madad chahiye",
+  "naaku help kavali",
+])("does not treat %s as a name", async (text) => {
+  const api = services();
+  for (const step of ["name", "newName"] as const) {
+    const result = await advanceBooking({ step }, text, "Hindi", w, api, now);
+    expect(result.state.step).toBe(step);
+  }
+  expect(api.register).not.toHaveBeenCalled();
+});
+it("rejects dialogue already in a pending registration", async () => {
+  const api = services();
+  const result = await advanceBooking(
+    {
+      step: "newConfirm",
+      name: "मुझे रशिम से बात करना है",
+      phone: "9876543210",
+      birthDate: "2000-08-12",
+    },
+    "yes",
+    "English",
+    w,
+    api,
+    now,
+  );
+  expect(result.state.step).toBe("newName");
+  expect(api.register).not.toHaveBeenCalled();
+});
+it.each(["रवि कुमार", "రవి కుమార్", "Mary Jane Thomas"])(
+  "retains a valid name %s",
+  async (name) => {
+    const r = await advanceBooking({ step: "newName" }, name, "English", w, services(), now);
+    expect(r.state).toMatchObject({ step: "newPhone", name });
+  },
+);
+it("routes a Hindi reception request with karna to staff", () => {
+  expect(classifyReceptionInput("मुझे रिसेप्शन से बात करना है।", "Hindi")).toBe("staff");
 });

@@ -315,3 +315,10 @@ export const changePortalAdmin = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ActionResult> =>
     applyAdminChange(context.supabase, context.userId, data),
   );
+
+import { visitRequest } from "./visit-actions";
+import { runVisit } from "./visit-actions.server";
+export const portalVisitAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => visitRequest.parse(d))
+  .handler(async ({ data, context }) => runVisit(context.supabase, context.userId, data));

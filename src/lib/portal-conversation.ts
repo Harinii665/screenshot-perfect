@@ -778,6 +778,24 @@ export async function advanceBooking(
     (skipReceptionModel(text) || isYes(value) || requestedTime(text))
   )
     return reply(state, reminder());
+  // Reject dialogue in both identity paths, including old pending registrations.
+  const isDialogue = (raw: string) => {
+    const s = raw
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[\u200c\u200d]/gu, "")
+      .replace(/[\p{P}\p{S}]/gu, " ")
+      .replace(/\s+/gu, " ")
+      .trim();
+    return (
+      /^(?:i (?:want|need|would|am looking)|can (?:i|you)|could (?:i|you)|please (?:call|book|connect|transfer)|talk to|speak to|when is|what is|where is|मुझे |मुझको |क्या |मैं चाहता |मैं चाहती |నాకు |నేను మాట్లాడ|mujhe |naaku |naku )/u.test(
+        s,
+      ) ||
+      /(?:^| )(?:से बात|बात करन[ाी]|अपॉइंटमेंट|మాట్లాడాలి|కావాలి|అపాయింట్మెంట్|baat karni|baat karna|matladali|appointment|call me back|book a visit)(?: |$)/u.test(
+        s,
+      )
+    );
+  };
   const inputName = () => {
     const name = text
       .normalize("NFKC")
@@ -789,7 +807,7 @@ export async function advanceBooking(
       .replace(/[.!?।]+$/u, "")
       .replace(/\s+/gu, " ")
       .trim();
-    return bookingIdentitySchema.shape.name.safeParse(name);
+    return bookingIdentitySchema.shape.name.safeParse(isDialogue(name) ? undefined : name);
   };
   switch (state.step) {
     case "name": {
@@ -825,6 +843,7 @@ export async function advanceBooking(
     case "newConfirm": {
       if (no.includes(value)) return reply({ step: "newName" }, msg("newName", lang));
       if (!isYes(value)) return reply(state, msg("newConfirm", lang));
+      if (isDialogue(state.name)) return reply({ step: "newName" }, msg("newName", lang));
       const input = patientRegistrationSchema.safeParse({
         organizationId: w.organization.id,
         name: state.name,

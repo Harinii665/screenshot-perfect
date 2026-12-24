@@ -85,8 +85,21 @@ export function PortalVisitFlow({
 
   async function perform() {
     if (!pending || busy || !mayManage) return;
-    const visit = pending;
+    const visit = w.appointments.find((a) => a.id === pending.id);
     setPending(null);
+    if (
+      !visit ||
+      visit.status !== pending.status ||
+      visit.startsAt !== pending.startsAt ||
+      visit.queueToken !== pending.queueToken
+    ) {
+      setError(
+        visit?.status === "in_consultation"
+          ? "Consultation already started. No queue change is needed."
+          : "Visit details changed. Check the latest status before retrying.",
+      );
+      return;
+    }
     if (isCheckIn ? checkInBlockReason(w, visit) : !canMarkWaiting(w, visit)) {
       setError("This appointment cannot be updated now. Refresh records and check its status.");
       return;

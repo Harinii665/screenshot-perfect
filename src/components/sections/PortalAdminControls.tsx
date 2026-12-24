@@ -214,3 +214,175 @@ export function HoursControl({ w, refresh }: Props) {
     </details>
   );
 }
+
+import { privateReceptionSettings } from "@/lib/portal-reception";
+import { receptionLanguages, type Language } from "@/lib/receptionist";
+
+export function ReceptionControl({ w, refresh }: Props) {
+  const c = w.clinic;
+  const settings = privateReceptionSettings(c);
+  const [draft, set] = useState(settings);
+  if (
+    !w.organization.isFictional ||
+    w.role !== "administrator" ||
+    !c?.version ||
+    !c.reception ||
+    !draft
+  )
+    return <p>Reception settings unavailable. Refresh this test organisation.</p>;
+  const { profile, ...routing } = draft;
+  const change: AdminChange = {
+    kind: "reception",
+    organizationId: w.organization.id,
+    version: c.version,
+    ...routing,
+    languages: profile.languages,
+    defaultLanguage: profile.defaultLanguage,
+    greetings: profile.greetings,
+  };
+  function select(lang: Language) {
+    if (!draft) return;
+    const enabled = profile.languages.includes(lang);
+    const languages = enabled
+      ? profile.languages.filter((l) => l !== lang)
+      : [...profile.languages, lang];
+    if (!languages.length) return;
+    set({
+      ...draft,
+      profile: {
+        ...profile,
+        languages,
+        defaultLanguage: languages.includes(profile.defaultLanguage)
+          ? profile.defaultLanguage
+          : languages[0]!,
+      },
+    });
+  }
+  return (
+    <section className="rounded-xl bg-card border p-5 space-y-5 text-sm">
+      <h2 className="font-semibold text-lg">Call routing</h2>
+      <p>
+        {c.name} · {c.opensAt}–{c.closesAt} · {c.timezone}. Edit clinic hours separately below.
+        Refresh other open workspaces after saving.
+      </p>
+      <label className="block">
+        Answering mode
+        <select
+          className={field}
+          value={draft.mode}
+          onChange={(e) => set({ ...draft, mode: e.target.value as typeof draft.mode })}
+        >
+          <option value="hybrid">Hybrid · staff first, then AI</option>
+          <option value="ai">AI first</option>
+          <option value="human">Staff only</option>
+        </select>
+      </label>
+      <label className="block">
+        Staff answer timeout · {draft.timeout} seconds
+        <input
+          type="range"
+          min="5"
+          max="120"
+          step="1"
+          className="mt-2 block w-full accent-primary"
+          value={draft.timeout}
+          onChange={(e) => set({ ...draft, timeout: Number(e.target.value) })}
+        />
+      </label>
+      <p>
+        Also used for transfers. Hybrid mode waits this long on normal calls. The busy and closed
+        scenarios can route directly to AI.
+      </p>
+      {(
+        [
+          ["overflow", "Answer immediately when all staff are busy"],
+          ["afterHours", "Answer immediately in the clinic closed scenario"],
+          ["handover", "Allow transfer to staff"],
+          ["callback", "Allow callback requests"],
+          ["languageSwitch", "Allow language switching and automatic cloud speech detection"],
+        ] as const
+      ).map(([k, label]) => (
+        <label key={k} className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="accent-primary"
+            disabled={
+              draft.mode === "human" ||
+              ((k === "overflow" || k === "afterHours") && draft.mode !== "hybrid")
+            }
+            checked={draft[k]}
+            onChange={(e) => set({ ...draft, [k]: e.target.checked })}
+          />
+          {label}
+        </label>
+      ))}
+      <fieldset className="border-t pt-4 flex gap-4 flex-wrap">
+        <legend className="font-semibold">Enabled languages</legend>
+        {receptionLanguages.map((l) => (
+          <label key={l}>
+            <input
+              type="checkbox"
+              checked={profile.languages.includes(l)}
+              disabled={profile.languages.length === 1 && profile.languages.includes(l)}
+              onChange={() => select(l)}
+            />{" "}
+            {l}
+          </label>
+        ))}
+      </fieldset>
+      <label className="block">
+        Default greeting language
+        <select
+          className={field}
+          value={profile.defaultLanguage}
+          onChange={(e) =>
+            set({ ...draft, profile: { ...profile, defaultLanguage: e.target.value as Language } })
+          }
+        >
+          {profile.languages.map((l) => (
+            <option key={l}>{l}</option>
+          ))}
+        </select>
+      </label>
+      <p>
+        Leave blank for the built-in greeting. Use {"{clinic}"} for the clinic name. Use fictional
+        information only.
+      </p>
+      {profile.languages.map((l) => (
+        <label key={l} className="block">
+          {l} greeting
+          <textarea
+            className={field}
+            maxLength={300}
+            value={profile.greetings[l]}
+            onChange={(e) =>
+              set({
+                ...draft,
+                profile: { ...profile, greetings: { ...profile.greetings, [l]: e.target.value } },
+              })
+            }
+          />
+        </label>
+      ))}
+      {!adminChange.safeParse(change).success && (
+        <p role="alert">
+          Check language selection, timeout and greeting lengths. Avoid repeated clinic
+          placeholders.
+        </p>
+      )}
+      <SaveChange
+        change={change}
+        summary={
+          "Save receptionist settings for " +
+          c.name +
+          "? New calls will use " +
+          draft.mode +
+          " mode and a " +
+          draft.timeout +
+          " second timeout."
+        }
+        refresh={refresh}
+      />
+    </section>
+  );
+}

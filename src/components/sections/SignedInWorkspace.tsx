@@ -1,6 +1,8 @@
-import { MemberControl, HoursControl } from "./PortalAdminControls";
+import { VisitPanel } from "./VisitPanel";
+import { MemberControl, HoursControl, ReceptionControl } from "./PortalAdminControls";
 import { isUpcomingAppointment } from "@/lib/portal-appointment-search";
-import { useState } from "react";
+import { getPortal } from "@/lib/portal.functions";
+import { useState, useEffect } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   Activity,
@@ -75,6 +77,7 @@ const time = (value: string, w: W) =>
 export function SignedInWorkspace({
   data,
   workspace: w,
+  onSync,
   refresh,
   switchOrganisation,
   acceptRefresh,
@@ -83,6 +86,7 @@ export function SignedInWorkspace({
 }: {
   data: PortalData;
   workspace: W;
+  onSync?: (data: PortalData) => void;
   refresh: () => void;
   switchOrganisation: (id: string) => void;
   acceptRefresh: () => void;
@@ -93,6 +97,54 @@ export function SignedInWorkspace({
   const name = data.profile.name || data.profile.email;
   const workspace = signedInWorkspace(w.role, name, w.organization.name);
   const section = activePortalSection(workspace, search.section);
+  const [failedSection, setFailedSection] = useState("");
+  const organizationId = w.organization.id;
+  useEffect(() => {
+    if (
+      !onSync ||
+      ![
+        "visit-status",
+        "visit-history",
+        "queue-centre",
+        "check-in",
+        "consultations",
+        "appointments",
+      ].includes(section)
+    )
+      return;
+    let active = true,
+      pending = false;
+    async function sync() {
+      if (!active || pending || document.hidden) return;
+      pending = true;
+      try {
+        const next = await getPortal({ data: { organizationId } });
+        if (!active) return;
+        if (
+          next.profile.id !== data.profile.id ||
+          next.workspace?.organization.id !== organizationId ||
+          next.workspace.role !== w.role
+        ) {
+          active = false;
+          refresh();
+          return;
+        }
+        setFailedSection("");
+        onSync?.(next);
+      } catch {
+        if (active) setFailedSection(section);
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = window.setInterval(sync, 15000);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [section, organizationId, w.role, data.profile.id, onSync, refresh]);
   const navigation = workspace.nav.find((n) => n.slug === section)!;
 
   return (
@@ -165,6 +217,9 @@ export function SignedInWorkspace({
               ) : undefined
             }
           />
+          {failedSection && failedSection === section && (
+            <p role="status">Visit details may be out of date. Retrying automatically.</p>
+          )}
           <PortalSection
             key={data.profile.id + ":" + w.organization.id + ":" + w.role + ":" + section}
             section={section}
@@ -210,6 +265,8 @@ function sectionDescription(section: string) {
     "roles-permissions": "Review the roles available within this organisation.",
     practitioners: "Practitioners in this organisation.",
     "scheduling-policies": "Current clinic hours, working days and supported languages.",
+    "receptionist-settings":
+      "Set call routing, languages and greetings for new calls in this organisation.",
     "audit-logs": "Recent administrative and workflow events for this organisation.",
     "appointment-analytics": "All saved dates · Appointment totals and status breakdown.",
     "patient-flow-analytics": "All saved dates · Visit statuses and patient counts.",
@@ -262,13 +319,34 @@ function PortalSection({
     return <PortalPatientAssistant workspace={w} />;
   if (section === "notifications" && w.role === "patient")
     return <PortalPatientNotifications workspace={w} />;
-  if (section === "digital-registration") return <PatientList w={w} />;
+  if (section === "receptionist-settings" && w.role === "administrator")
+    return (
+      <div className="space-y-4" key={w.organization.id + w.clinic?.version}>
+        <ReceptionControl w={w} refresh={refresh} />
+        <HoursControl w={w} refresh={refresh} />
+      </div>
+    );
+  if (section === "digital-registration")
+    return (
+      <div className="space-y-4">
+        <PatientList w={w} />
+        <VisitPanel w={w} refresh={refresh} />
+      </div>
+    );
   if (section === "patient-directory")
-    return <PortalRegistration workspace={w} refresh={refresh} />;
+    return (
+      <div className="space-y-4">
+        <VisitPanel w={w} refresh={refresh} />
+        <PortalRegistration workspace={w} refresh={refresh} />
+      </div>
+    );
   if (section === "registration")
     return (
       <div className="grid gap-4 lg:grid-cols-2">
-        <PortalRegistration workspace={w} refresh={refresh} />
+        <div className="space-y-4">
+          <VisitPanel w={w} refresh={refresh} />
+          <PortalRegistration workspace={w} refresh={refresh} />
+        </div>
         <InvitePanel workspace={w} refresh={refresh} />
       </div>
     );
@@ -278,10 +356,13 @@ function PortalSection({
   if (section === "visit-status")
     return (
       <div className="space-y-4">
+        <VisitPanel w={w} refresh={refresh} queue />
         <AppointmentList
           w={w}
           appointments={w.appointments.filter(
-            (a) => !["cancelled", "completed", "no_show"].includes(a.status),
+            (a) =>
+              ["checked_in", "waiting", "in_consultation"].includes(a.status) ||
+              isUpcomingAppointment(a, new Date()),
           )}
           heading="Upcoming and active visits"
         />

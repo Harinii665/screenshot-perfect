@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { SignedInWorkspace } from "@/components/sections/SignedInWorkspace";
@@ -35,9 +35,13 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
+const pollPortal = vi.hoisted(() => vi.fn());
 const changeAdmin = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/portal.functions", () => ({
   changePortalAdmin: changeAdmin,
+  getPortal: pollPortal,
+  getPortalPublishedVisitSummaries: vi.fn(async () => ({ ok: true, summaries: [] })),
+  portalVisitAction: vi.fn(async () => ({ ok: true, rows: [] })),
   acceptInvitation: vi.fn(),
   createInvitation: vi.fn(),
   revokeInvitation: vi.fn(),
@@ -86,7 +90,12 @@ function example(role: AppRole): PortalWorkspace {
     ],
   };
 }
-function mount(role: AppRole, two = false, overrides: Partial<PortalWorkspace> = {}) {
+function mount(
+  role: AppRole,
+  two = false,
+  overrides: Partial<PortalWorkspace> = {},
+  onSync?: (data: PortalData) => void,
+) {
   const workspace = { ...example(role), ...overrides };
   const data: PortalData = {
     profile: { id: "user", email: "user@example.org", name: "Signed-in user" },
@@ -101,6 +110,7 @@ function mount(role: AppRole, two = false, overrides: Partial<PortalWorkspace> =
   const switchOrganisation = vi.fn();
   render(
     <SignedInWorkspace
+      {...(onSync ? { onSync } : {})}
       data={data}
       workspace={workspace}
       refresh={vi.fn()}
@@ -334,5 +344,89 @@ it("requires confirmation and shows unconfirmed scheduling writes as errors", as
     expect(changeAdmin).toHaveBeenCalledOnce();
   } finally {
     confirm.mockRestore();
+  }
+});
+it("hides expired bookings but keeps active consultations in Visit Status", async () => {
+  section = "visit-status";
+  const base = {
+    startsAt: "2021-01-01T00:00:00Z",
+    patientName: "Example",
+    practitionerName: "Doctor",
+    location: "Clinic",
+  };
+  mount("patient", false, {
+    appointments: [
+      { ...base, id: "old", status: "scheduled", type: "Expired booking" },
+      { ...base, id: "live", status: "in_consultation", type: "Active booking" },
+      {
+        ...base,
+        id: "next",
+        status: "confirmed",
+        type: "Next booking",
+        startsAt: "2099-01-01T00:00:00Z",
+      },
+    ],
+  });
+  expect(screen.queryByText("Expired booking")).toBeNull();
+  expect(screen.getByText("Active booking")).toBeTruthy();
+  expect(screen.getByText("Next booking")).toBeTruthy();
+  await act(async () => {});
+});
+it.each([
+  ["queue-centre", "operations_staff"],
+  ["visit-history", "patient"],
+  ["consultations", "doctor"],
+] as const)("polls visible %s without overlapping and stops on unmount", async (page, role) => {
+  vi.useFakeTimers();
+  try {
+    section = page;
+    const fn = vi.fn();
+    const next = { profile: { id: "user" }, workspace: example(role) };
+    let finish!: (value: unknown) => void;
+    pollPortal.mockReset().mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    mount(role, false, {}, fn);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31000);
+    });
+    expect(pollPortal).toHaveBeenCalledTimes(1);
+    await act(async () => finish(next));
+    expect(fn).toHaveBeenCalledWith(next);
+    cleanup();
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(pollPortal).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("pauses hidden visit polling and ignores a late response after leaving", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    section = "visit-status";
+    const fn = vi.fn();
+    let finish!: (value: unknown) => void;
+    pollPortal.mockReset().mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    mount("patient", false, {}, fn);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(pollPortal).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(pollPortal).toHaveBeenCalledTimes(1);
+    cleanup();
+    await act(async () => finish({ profile: { id: "user" }, workspace: example("patient") }));
+    expect(fn).not.toHaveBeenCalled();
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
   }
 });

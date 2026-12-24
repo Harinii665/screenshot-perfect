@@ -74,6 +74,7 @@ const requests: Record<Exclude<DemoIntent, "unknown">, readonly RegExp[]> = {
     /^(?:clinic|hospital|क्लिनिक|हॉस्पिटल|క్లినిక్|హాస్పిటల్) (?:timings (?:kya hai|enti|क्या है|ఏంటి)|kab khulta hai|eppudu terustaru|कब बंद होता है|ఎప్పుడు మూస్తారు)$/u,
   ],
   staff: [
+    /^(?:मुझे )?(?:रिसेप्शन|रिसेपशन|रिसेप्सन|स्टाफ|रिसेप्शनिस्ट) से बात (?:करना|करनी) है$/u,
     /^(?:i (?:want|need) to (?:speak|talk) to (?:a |the )?(?:human|person|receptionist|staff)|(?:मुझे )?(?:रिसेप्शन|रिसेप्शनिस्ट|स्टाफ|staff) से बात करनी है|(?:నాకు )?(?:రిసెప్షనిస్ట్|స్టాఫ్|రిసెప్షన్|staff) ?తో మాట్లాడాలి|(?:mujhe )?(?:staff|receptionist) se baat karni hai)$/u,
     /^(?:(?:can|could|may) i (?:speak|talk) to (?:a |the )?(?:human|person|receptionist|staff)|connect me (?:to|with) (?:the |a )?(?:receptionist|human|staff)|receptionist se baat karni hai|staff se baat karni hai|staff tho matladali|receptionist tho matladali|स्टाफ से बात करनी है|రిసెప్షనిస్ట్ తో మాట్లాడాలి|స్టాఫ్ తో మాట్లాడాలి)$/u,
   ],

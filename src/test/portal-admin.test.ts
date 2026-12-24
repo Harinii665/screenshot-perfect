@@ -119,3 +119,86 @@ it("rejects invalid hours, extra fields and invalid working days", () => {
   ])
     expect(adminChange.safeParse({ ...hours, ...invalid }).success).toBe(false);
 });
+
+import { runVisit } from "@/lib/visit-actions.server";
+import { signedInWorkspace } from "@/lib/portal-navigation";
+const routing = {
+  kind: "reception",
+  organizationId: org,
+  version: hours.version,
+  mode: "hybrid",
+  timeout: 25,
+  languages: ["English", "Telugu"],
+  defaultLanguage: "Telugu",
+  greetings: { English: "Hello", Telugu: "హలో", Hindi: "" },
+  overflow: true,
+  afterHours: true,
+  languageSwitch: true,
+  handover: true,
+  callback: true,
+};
+it.each([5, 25, 120])("allows the administrator to save a %i second timeout", async (timeout) => {
+  const { db, update, eq } = fixture();
+  expect(await applyAdminChange(db, "me", { ...routing, timeout })).toEqual({ ok: true });
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      routing_mode: "hybrid",
+      overflow_timeout_seconds: timeout,
+      default_language: "Telugu",
+      supported_languages: routing.languages,
+      greetings: routing.greetings,
+    }),
+  );
+  expect(eq).toHaveBeenCalledWith("updated_at", hours.version);
+});
+it.each([
+  { timeout: 4 },
+  { timeout: 121 },
+  { timeout: 5.3 },
+  { languages: [] },
+  { languages: ["Telugu", "Telugu"] },
+  { defaultLanguage: "Hindi" },
+  { greetings: { ...routing.greetings, Hindi: "a".repeat(301) } },
+])("rejects invalid settings %o", (patch) => {
+  expect(adminChange.safeParse({ ...routing, ...patch }).success).toBe(false);
+});
+it.each(["administrator", "operations_staff", "patient", "management", "doctor"] as const)(
+  "limits routing changes to admins for %s",
+  async (role) => {
+    const { db } = fixture({ role });
+    expect(
+      signedInWorkspace(role, "A", "Clinic").nav.some((n) => n.slug === "receptionist-settings"),
+    ).toBe(role === "administrator");
+    expect((await applyAdminChange(db, "me", routing)).ok).toBe(role === "administrator");
+  },
+);
+const request = {
+  organizationId: org,
+  appointmentId: membership.membershipId,
+  expectedStart: hours.version,
+  version: hours.version,
+};
+it.each([
+  ["patient", "review"],
+  ["doctor", "submit"],
+  ["administrator", "submit"],
+  ["management", "list"],
+  ["operations_staff", "submit"],
+])("rejects %s for %s", async (role, kind) => {
+  const { db, rpc } = fixture({ role });
+  expect(
+    (
+      await runVisit(
+        db,
+        "me",
+        kind === "list" ? { organizationId: org, kind } : { ...request, kind },
+      )
+    ).ok,
+  ).toBe(false);
+  expect(rpc).not.toHaveBeenCalled();
+});
+it("does not report success on an empty database response", async () => {
+  const { db, rpc } = fixture({ role: "patient" });
+  expect((await runVisit(db, "me", { ...request, kind: "submit" })).ok).toBe(false);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});

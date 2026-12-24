@@ -468,6 +468,7 @@ function SignedIn({
         key={result.workspace.organization.id + result.workspace.role}
         data={result}
         workspace={result.workspace}
+        onSync={setResult}
         refresh={refresh}
         switchOrganisation={(id) => {
           setResult(null);

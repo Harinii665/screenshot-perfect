@@ -1,3 +1,4 @@
+import { MoveVisit } from "./VisitPanel";
 import { useState } from "react";
 import { CalendarPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -131,6 +132,7 @@ export function PortalAppointments({
                 {a.queueToken && (
                   <p className="mt-2 text-sm font-medium">Queue token: {a.queueToken}</p>
                 )}
+                <MoveVisit key={a.id + a.startsAt} visit={a} w={w} refresh={refresh} />
                 {appointmentChanges(w.role, a.status).length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
                     {appointmentChanges(w.role, a.status).map((status) => (

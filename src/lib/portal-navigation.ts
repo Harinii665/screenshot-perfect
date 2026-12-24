@@ -50,6 +50,7 @@ const sections: Record<AppRole, readonly string[]> = {
     "roles-permissions",
     "practitioners",
     "scheduling-policies",
+    "receptionist-settings",
     "audit-logs",
   ],
 };
