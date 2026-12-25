@@ -1,3 +1,4 @@
+import { callLabel, type Activity } from "@/lib/activity7";
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
@@ -214,7 +215,62 @@ export function Entry({ w, refresh }: Props) {
     </SectionCard>
   );
 }
-export function Inbox({ w }: { w: W }) {
+export function CallbackContact({ w, id, done }: { w: W; id: string; done: () => void }) {
+  const { run, pending, message } = useAction(w);
+  const [consent, agree] = useState(false);
+  return (
+    <details className="rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer font-medium text-primary">
+        Call back · save a request
+      </summary>
+      <form
+        className="my-3 grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!consent) return;
+          const form = new FormData(e.currentTarget);
+          void run(
+            "request7",
+            { id, consent, name: form.get("name"), phone: form.get("phone") },
+            () => {
+              toast.success("Callback queued for staff");
+              done();
+            },
+          );
+        }}
+      >
+        <p>Fictional contacts only. This queues a manual callback and does not dial a number.</p>
+        <label>
+          <input type="checkbox" checked={consent} onChange={(e) => agree(e.target.checked)} />{" "}
+          Caller agreed to save their name and number for this callback.
+        </label>
+        {consent && (
+          <>
+            <label>
+              Caller name{" "}
+              <input className={field} name="name" required maxLength={120} autoComplete="off" />
+            </label>
+            <label>
+              Phone{" "}
+              <input
+                className={field}
+                type="tel"
+                name="phone"
+                required
+                maxLength={40}
+                autoComplete="off"
+                placeholder="10 digits or +country code"
+              />
+            </label>
+            <Button disabled={pending}>Save callback request</Button>
+          </>
+        )}
+        <p role="status">{message}</p>
+      </form>
+    </details>
+  );
+}
+export function Inbox({ w, refresh }: Props) {
   const { data, error, reload } = useCare<
     { id: string; at: string; category: string; status: string; language: string; notes: string }[]
   >(w, "inbox");
@@ -223,14 +279,32 @@ export function Inbox({ w }: { w: W }) {
   return (
     <SectionCard title="After-hours enquiries to review">
       <p className="text-sm">
-        Check callback requests in Call Centre. Link a verified contact before calling. No
-        transcript is retained.
+        Check callback requests in Call Centre. Verify contact details before calling. No transcript
+        is retained.
       </p>
       {data?.map((a) => (
         <div key={a.id} className="space-y-2 border-b py-3 text-sm">
           <p>
-            {stamp(a.at, w)} · {a.language} · {a.category} · {a.status}
+            {stamp(a.at, w)} · {a.language} · {a.category} ·{" "}
+            <strong>{callLabel(a.category, a.status, null, a.notes) || "Needs review"}</strong>
           </p>
+          <p>
+            {a.category === "booking"
+              ? "After-hours booking enquiry. Verify the appointment list before offering a slot."
+              : a.status === "missed"
+                ? "Missed after-hours call. Check for an existing request before following up."
+                : a.category === "hours"
+                  ? "Caller asked about opening hours. Confirm the clinic schedule."
+                  : "After-hours enquiry awaiting a staff response."}
+          </p>
+          <CallbackContact
+            w={w}
+            id={a.id}
+            done={() => {
+              reload();
+              refresh();
+            }}
+          />
           <p>{a.notes?.split(" · ").slice(1).join(" · ")}</p>
           <Button
             variant="outline"
@@ -249,16 +323,7 @@ export function Inbox({ w }: { w: W }) {
   );
 }
 export function Insights({ w }: { w: W }) {
-  const { data: m, error } = useCare<{
-    missed: number;
-    calls: number;
-    bookings: number;
-    enquiries: number;
-    measured: number;
-    wait: number | null;
-    returning: number;
-    seen: number;
-  }>(w, "metrics");
+  const { data: m, error } = useCare<Activity>(w, "analytics7");
   return (
     <SectionCard title="Clinic outcomes · all recorded dates">
       {m ? (
@@ -267,7 +332,7 @@ export function Insights({ w }: { w: W }) {
             Missed simulated calls · {m.missed} of {m.calls} saved
           </p>
           <p>
-            Booking enquiries converted during the call · {m.bookings} of {m.enquiries}{" "}
+            Browser booking enquiries converted during the call · {m.bookings} of {m.enquiries}{" "}
             {m.enquiries ? "(" + Math.round((100 * m.bookings) / m.enquiries) + "%)" : ""}
           </p>
           <p>
@@ -280,7 +345,8 @@ export function Insights({ w }: { w: W }) {
             Patients with repeat completed visits · {m.returning} of {m.seen} patients seen
           </p>
           <p>
-            Wait tracking begins with new check-ins. Simulated calls include saved records only.
+            Wait tracking begins with new check-ins. {m.browser} of {m.calls} calls are browser
+            simulations.
           </p>
         </div>
       ) : (

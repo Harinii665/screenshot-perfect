@@ -35,10 +35,12 @@ const Context = createContext<ReceptionStore | null>(null);
 export function ReceptionProvider({
   children,
   sessionOnly = false,
+  holdGreeting = false,
   initialSettings = defaultReceptionSettings,
 }: {
   children: ReactNode;
   sessionOnly?: boolean;
+  holdGreeting?: boolean;
   initialSettings?: ReceptionSettings;
 }) {
   const [localSettings, setSettings] = useState(initialSettings);
@@ -66,7 +68,7 @@ export function ReceptionProvider({
   }, [calls, historyReady, sessionOnly]);
   const clearHistory = () => setCalls((prev) => prev.filter((call) => !terminal(call.status)));
   const active = calls.find((call) => !terminal(call.status));
-  const audio = useReceptionAudio(active);
+  const audio = useReceptionAudio(active, holdGreeting);
   const pending = active?.status === "ringing" || active?.status === "transfer";
   useEffect(() => {
     if (!pending) return;

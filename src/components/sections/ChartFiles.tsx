@@ -1,3 +1,5 @@
+import type { Plan } from "@/lib/continuity";
+import { clinicDate } from "@/lib/portal-appointments";
 import { preVisitPatients } from "@/lib/portal-previsit";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -179,8 +181,15 @@ export function DoctorReports({ w }: { w: W }) {
     </section>
   );
 }
+export function useChart(w: W, patient: string) {
+  return useCare<RecordSet>(w, "timeline", patient);
+}
 export function Timeline({ w, patient }: { w: W; patient: string }) {
-  const { data, error, reload } = useCare<RecordSet>(w, "timeline", patient);
+  const records = useChart(w, patient);
+  return <TimelineView key={patient} w={w} records={records} />;
+}
+export function TimelineView({ w, records }: { w: W; records: ReturnType<typeof useChart> }) {
+  const { data, error, reload } = records;
   const { run, pending, message } = useAction(w);
   const [open, show] = useState("");
   const [view, load] = useState("");
@@ -206,112 +215,169 @@ export function Timeline({ w, patient }: { w: W; patient: string }) {
   }
   return (
     <section className="my-4 space-y-3 rounded-xl border bg-card p-4 text-sm">
-      <h3 className="font-semibold">Shared documents and previous summaries</h3>
+      <h3 className="font-semibold">Medical timeline · newest first</h3>
       <p>
-        Only explicitly shared fictional documents appear here. Highlights are verbatim excerpts and
-        can omit details. Verify the source.
+        Includes shared reports and published summaries. Check review status before use. Highlights
+        are verbatim excerpts and can omit details. Verify the source.
       </p>
       {error || message || problem}
       {!data?.reports.length && !error && <p>No shared documents loaded.</p>}
-      {data && data.reports.some((d) => d.checked) && (
-        <details className="rounded-lg border bg-muted p-3">
-          <summary className="cursor-pointer font-medium">
-            Document intelligence · reviewed timeline
-          </summary>
-          {data.reports
-            .filter((d) => d.checked)
-            .map((d) => (
-              <div className="border-b py-3" key={d.id}>
-                <strong>
-                  {d.date} · {d.kind}
-                </strong>
-                {extractIndex(d.text)
-                  .slice(0, 4)
-                  .map((fact, i) => (
-                    <p key={i} className="break-words">
-                      Page {fact.page} · {fact.line}
+      {data &&
+        [
+          ...data.reports.map((d) => ({
+            date: d.date,
+            item: (
+              <details key={d.id} className="rounded-lg border p-3">
+                <summary className="cursor-pointer">
+                  {d.date} · {d.kind} · {d.provider} ·{" "}
+                  {d.checked ? "Reviewed by doctor" : "Awaiting review"}
+                </summary>
+                <h4 className="mt-3 font-medium">Extracted highlights</h4>
+                {extractIndex(d.text).map((e, i) => (
+                  <p className="break-words" key={i}>
+                    Page {e.page} · {e.line}
+                  </p>
+                ))}
+                <details>
+                  <summary className="cursor-pointer py-3">Full reviewed transcription</summary>
+                  {d.text.map((t, i) => (
+                    <p className="whitespace-pre-wrap break-words" key={i}>
+                      {t}
                     </p>
                   ))}
-              </div>
-            ))}
-          <p>Selected lines only. Open each original for context.</p>
-        </details>
-      )}
-      {data?.reports.map((d) => (
-        <details key={d.id} className="rounded-lg border p-3">
-          <summary className="cursor-pointer">
-            {d.date} · {d.kind} · {d.provider} ·{" "}
-            {d.checked ? "Reviewed by doctor" : "Awaiting review"}
-          </summary>
-          <h4 className="mt-3 font-medium">Extracted highlights</h4>
-          {extractIndex(d.text).map((e, i) => (
-            <p className="break-words" key={i}>
-              Page {e.page} · {e.line}
-            </p>
-          ))}
-          <details>
-            <summary className="cursor-pointer py-3">Full reviewed transcription</summary>
-            {d.text.map((t, i) => (
-              <p className="whitespace-pre-wrap break-words" key={i}>
-                {t}
-              </p>
-            ))}
-          </details>
-          <Button
-            disabled={pending}
-            onClick={() => run("read", { id: d.id }, (payload) => original(payload, d.id))}
-          >
-            Load original report
-          </Button>
-          {open === d.id && view && (
-            <a className="mx-2 underline" href={view} target="_blank" rel="noopener noreferrer">
-              View original report
-            </a>
-          )}
-          {w.role === "doctor" && !d.checked && open === d.id && view && (
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "I checked the original against the transcription and verified the patient.",
-                  )
-                )
-                  void run("verify", { id: d.id }, reload);
-              }}
-            >
-              Record review
-            </Button>
-          )}
-          {w.role === "patient" && (
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => {
-                if (window.confirm("Remove the shared copy? This cannot recall downloaded copies."))
-                  void run("withdraw", { id: d.id }, () => {
-                    if (view) URL.revokeObjectURL(view);
-                    load("");
-                    reload();
-                  });
-              }}
-            >
-              Remove shared copy
-            </Button>
-          )}
-        </details>
-      ))}
-      {data?.history.map((h, i) => (
-        <details key={i}>
-          <summary className="cursor-pointer">{h.date.slice(0, 10)} · Published summary</summary>
-          <p>{h.summary}</p>
-          <p>{h.plan}</p>
-        </details>
-      ))}
+                </details>
+                <Button
+                  disabled={pending}
+                  onClick={() => run("read", { id: d.id }, (payload) => original(payload, d.id))}
+                >
+                  Load original report
+                </Button>
+                {open === d.id && view && (
+                  <a
+                    className="mx-2 underline"
+                    href={view}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View original report
+                  </a>
+                )}
+                {w.role === "doctor" && !d.checked && open === d.id && view && (
+                  <Button
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "I checked the original against the transcription and verified the patient.",
+                        )
+                      )
+                        void run("verify", { id: d.id }, reload);
+                    }}
+                  >
+                    Record review
+                  </Button>
+                )}
+                {w.role === "patient" && (
+                  <Button
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Remove the shared copy? This cannot recall downloaded copies.",
+                        )
+                      )
+                        void run("withdraw", { id: d.id }, () => {
+                          if (view) URL.revokeObjectURL(view);
+                          load("");
+                          reload();
+                        });
+                    }}
+                  >
+                    Remove shared copy
+                  </Button>
+                )}
+              </details>
+            ),
+          })),
+          ...data.history.map((h, i) => {
+            const date = clinicDate(new Date(h.date), w.clinic?.timezone ?? "Asia/Kolkata");
+            return {
+              date,
+              item: (
+                <details className="rounded-lg border p-3" key={"visit" + i}>
+                  <summary className="cursor-pointer">{date} · Published summary</summary>
+                  <p>{h.summary}</p>
+                  <p>{h.plan}</p>
+                </details>
+              ),
+            };
+          }),
+        ]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((entry) => entry.item)}
       <Button variant="outline" size="sm" onClick={reload}>
         Refresh documents
       </Button>
     </section>
+  );
+}
+
+export function ReviewContext({
+  w,
+  patient,
+  records,
+}: {
+  w: W;
+  patient: string;
+  records: ReturnType<typeof useChart>;
+}) {
+  const plans = useCare<Plan[]>(w, "returns");
+  const reports = records.data?.reports.filter((r) => r.checked) ?? [];
+  const previous = records.data?.history[0];
+  const relevant = plans.data?.filter((p) => p.patient === patient) ?? [];
+  return (
+    <div className="space-y-3 border-t pt-3 text-sm">
+      <h4 className="font-semibold">Chart highlights · selected locally</h4>
+      <p>
+        Excerpts from reviewed reports, the latest published summary and follow-up records. Check
+        the timeline for full context.
+      </p>
+      {(records.error || plans.error) && (
+        <p role="status">Some chart records could not be loaded.</p>
+      )}
+      {!records.data && !records.error && <p>Loading chart…</p>}
+      {reports.slice(0, 3).map((r) => (
+        <div key={r.id}>
+          <strong>
+            {r.date} · {r.kind} · Reviewed
+          </strong>
+          {extractIndex(r.text)
+            .filter((e) => !/^patient|^report date/i.test(e.line))
+            .slice(0, 3)
+            .map((e, i) => (
+              <p key={i} className="break-words">
+                Page {e.page} · {e.line}
+              </p>
+            ))}
+        </div>
+      ))}
+      {previous && (
+        <div>
+          <strong>Latest published visit</strong>
+          <p>{previous.summary}</p>
+          <p>{previous.plan}</p>
+        </div>
+      )}
+      {relevant.slice(0, 3).map((p) => (
+        <p key={p.id}>
+          Follow-up due {p.date} · {p.state}
+        </p>
+      ))}
+      {records.data && plans.data && !previous && !reports.length && !relevant.length && (
+        <p>No reviewed history available for these highlights.</p>
+      )}
+    </div>
   );
 }

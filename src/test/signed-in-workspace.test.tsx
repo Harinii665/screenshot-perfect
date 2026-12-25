@@ -10,6 +10,21 @@ import {
   type PortalWorkspace,
 } from "@/lib/portal-types";
 
+vi.mock("@/lib/continuity.functions", () => ({
+  careAction: vi.fn(async ({ data: { body } }: { data: { body: string } }) =>
+    JSON.parse(body).op === "analytics7"
+      ? JSON.stringify({
+          statuses: { waiting: 1, checked_in: 2, completed: 2 },
+          wait: null,
+          measured: 0,
+          seen: 2,
+          returning: 0,
+          plans: {},
+          trend: [],
+        })
+      : "[]",
+  ),
+}));
 let section = "";
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({}),
@@ -298,7 +313,7 @@ it("shows active visits before future appointments and omits past bookings on th
   ]);
   expect(screen.queryByText("Expired visit")).toBeNull();
 });
-it("reports recorded flow without displaying a synthetic wait duration", () => {
+it("reports recorded flow without displaying a synthetic wait duration", async () => {
   section = "patient-flow-analytics";
   mount("management", false, {
     analytics: {
@@ -313,9 +328,11 @@ it("reports recorded flow without displaying a synthetic wait duration", () => {
       openCallbacks: 0,
     },
   });
-  expect(screen.getByText("Waiting or checked in")).toBeInTheDocument();
+  expect(await screen.findByText("Waiting or checked in")).toBeInTheDocument();
   expect(screen.getByText("3")).toBeInTheDocument();
   expect(screen.queryByText("0 min")).toBeNull();
+  expect(screen.getByText("No measured visits")).toBeInTheDocument();
+  expect(screen.queryByText("Appointment statuses")).toBeNull();
 });
 
 it("requires confirmation and shows unconfirmed scheduling writes as errors", async () => {

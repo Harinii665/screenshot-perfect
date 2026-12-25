@@ -1,3 +1,6 @@
+import { range7, type Activity as Metrics7 } from "@/lib/activity7";
+import { useCare, field as filterStyle } from "@/lib/use-continuity";
+import { clinicDate as localDay } from "@/lib/portal-appointments";
 import { Entry, Insights, Returns, Inbox } from "./Continuity";
 import { Timeline, DoctorReports } from "./ChartFiles";
 import { isVisitToday } from "@/lib/portal-visit";
@@ -271,9 +274,9 @@ function sectionDescription(section: string) {
     "receptionist-settings":
       "Set call routing, languages and greetings for new calls in this organisation.",
     "audit-logs": "Recent administrative and workflow events for this organisation.",
-    "appointment-analytics": "All saved dates · Appointment totals and status breakdown.",
-    "patient-flow-analytics": "All saved dates · Visit statuses and patient counts.",
-    "call-analytics": "All saved dates · Simulated call outcomes and open callbacks.",
+    "appointment-analytics": "Appointment totals and status breakdown.",
+    "patient-flow-analytics": "Visit statuses and patient counts.",
+    "call-analytics": "Simulated call outcomes and open callbacks.",
   };
   return descriptions[section];
 }
@@ -296,7 +299,7 @@ function PortalSection({
       <div className="space-y-4">
         <Dashboard w={w} />
         {w.role === "management" && <Insights w={w} />}
-        {w.role === "operations_staff" && <Inbox w={w} />}
+        {w.role === "operations_staff" && <Inbox w={w} refresh={refresh} />}
         {w.role === "patient" && <Returns w={w} refresh={refresh} reminders />}
       </div>
     );
@@ -445,7 +448,7 @@ function PortalSection({
   if (section === "enquiries")
     return (
       <div className="space-y-4">
-        <Inbox w={w} />
+        <Inbox w={w} refresh={refresh} />
         <PortalCallbacks workspace={w} refresh={refresh} />
       </div>
     );
@@ -979,60 +982,192 @@ function Breakdown({ heading, values }: { heading: string; values: Record<string
 function Analytics({ w, section }: { w: W; section: string }) {
   const a = w.analytics;
   if (!a) return <Empty>No authorised analytics.</Empty>;
-  if (section === "appointment-analytics")
-    return (
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <MetricCard label="Appointments" value={a.appointmentsTotal} icon={CalendarDays} />
-          <MetricCard
-            label="No-show rate"
-            value={
-              (a.appointmentsByStatus["completed"] ?? 0) +
-                (a.appointmentsByStatus["no_show"] ?? 0) >
-              0
-                ? a.noShowRatePercent + "%"
-                : "—"
-            }
-            hint="Among completed visits and no-shows only."
-            icon={Activity}
-          />
-        </div>
-        <Breakdown heading="Appointment statuses" values={a.appointmentsByStatus} />
-      </div>
-    );
-  if (section === "patient-flow-analytics")
-    return (
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <MetricCard
-            label="Waiting or checked in"
-            value={
-              (a.appointmentsByStatus["waiting"] ?? 0) + (a.appointmentsByStatus["checked_in"] ?? 0)
-            }
-            hint="All saved dates. Wait durations are unavailable for this workflow."
-            icon={Activity}
-          />
-          <MetricCard label="Registered patients" value={a.registeredPatients} icon={Users} />
-        </div>
-        <Breakdown heading="Appointment statuses" values={a.appointmentsByStatus} />
-      </div>
-    );
-  if (section === "call-analytics")
-    return (
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <MetricCard label="Calls" value={a.callsTotal} icon={PhoneCall} />
-          <MetricCard label="Open callbacks" value={a.openCallbacks} icon={ClipboardList} />
-        </div>
-        <Breakdown heading="Call outcomes" values={a.callsByOutcome} />
-      </div>
-    );
+  if (section !== "dashboard")
+    return <PeriodAnalytics key={section + w.organization.id} w={w} section={section} />;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard label="Appointments" value={a.appointmentsTotal} icon={CalendarDays} />
       <MetricCard label="Registered patients" value={a.registeredPatients} icon={Users} />
       <MetricCard label="Active practitioners" value={a.activePractitioners} icon={Stethoscope} />
       <MetricCard label="Open callbacks" value={a.openCallbacks} icon={PhoneCall} />
+    </div>
+  );
+}
+
+function PeriodAnalytics({ w, section }: { w: W; section: string }) {
+  const today = localDay(new Date(), w.clinic?.timezone ?? "Asia/Kolkata");
+  const [period, set] = useState("all"),
+    [start, setStart] = useState(today),
+    [end, setEnd] = useState(today);
+  const { from, to, invalid } = range7(period, today, start, end);
+  const { data: m, error } = useCare<Metrics7>(w, "analytics7", undefined, from, to, invalid);
+  const calls = section === "call-analytics",
+    flow = section === "patient-flow-analytics";
+  const counts = m?.statuses ?? {},
+    missed = counts["no_show"] ?? 0,
+    completed = counts["completed"] ?? 0;
+  const pct = (n: number, d: number) => (d ? Number(((100 * n) / d).toFixed(1)) + "%" : "—");
+  const monthly = !from || !to || Date.parse(to) - Date.parse(from) > 92 * 86400000;
+  const rows = (m?.trend ?? []).filter((r) => (calls ? r.calls : r.appointments));
+  const maximum = rows.reduce((a, r) => Math.max(a, calls ? r.calls : r.appointments), 1);
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <label>
+          Period{" "}
+          <select className={filterStyle} value={period} onChange={(e) => set(e.target.value)}>
+            <option value="all">All saved dates</option>
+            <option value="day">Today</option>
+            <option value="week">Last 7 days</option>
+            <option value="month">This month to date</option>
+            <option value="custom">Custom range</option>
+          </select>
+        </label>
+        {period === "custom" && (
+          <>
+            <label>
+              From{" "}
+              <input
+                type="date"
+                className={filterStyle}
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
+              />
+            </label>
+            <label>
+              Through{" "}
+              <input
+                type="date"
+                className={filterStyle}
+                value={end}
+                onChange={(e) => setEnd(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        <span>
+          {w.clinic?.timezone} · {calls ? "Call start date" : "Visit date"}
+          {flow ? " and follow-up due date" : ""}
+        </span>
+      </div>
+      {invalid ? (
+        <p role="alert">Enter a valid start and end date in order.</p>
+      ) : !m ? (
+        <p role="status">{error || "Loading activity…"}</p>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {calls ? (
+              <>
+                <MetricCard
+                  label="Calls"
+                  value={m.calls}
+                  hint={m.browser + " browser simulations included"}
+                  icon={PhoneCall}
+                />
+                <MetricCard
+                  label="Missed"
+                  value={m.missed}
+                  hint={pct(m.missed, m.calls) + " of calls"}
+                  icon={Activity}
+                />
+                <MetricCard
+                  label="Booking conversion"
+                  value={pct(m.bookings, m.enquiries)}
+                  hint={m.bookings + " of " + m.enquiries + " browser booking enquiries"}
+                  icon={CalendarDays}
+                />
+                <MetricCard
+                  label="Open callbacks now"
+                  value={m.open}
+                  hint="All dates"
+                  icon={ClipboardList}
+                />
+              </>
+            ) : flow ? (
+              <>
+                <MetricCard
+                  label="Waiting or checked in"
+                  value={(counts["waiting"] ?? 0) + (counts["checked_in"] ?? 0)}
+                  hint="Saved visit statuses in this period"
+                  icon={Users}
+                />
+                <MetricCard
+                  label="In consultation"
+                  value={counts["in_consultation"] ?? 0}
+                  icon={Activity}
+                />
+                <MetricCard
+                  label="Mean check-in to consultation"
+                  value={m.wait === null ? "No measured visits" : m.wait + " min"}
+                  hint={m.measured + " visits with both timestamps"}
+                  icon={Activity}
+                />
+                <MetricCard
+                  label="Repeat patients"
+                  value={pct(m.returning, m.seen)}
+                  hint={
+                    m.returning +
+                    " of " +
+                    m.seen +
+                    " patients had multiple completed visits in this period"
+                  }
+                  icon={Users}
+                />
+              </>
+            ) : (
+              <>
+                <MetricCard label="Appointments" value={m.appointments} icon={CalendarDays} />
+                <MetricCard
+                  label="No-show rate"
+                  value={pct(missed, completed + missed)}
+                  hint="Among completed visits and no-shows only."
+                  icon={Activity}
+                />
+              </>
+            )}
+          </div>
+          {flow ? (
+            <Breakdown heading="Follow-ups by current status · due in period" values={m.plans} />
+          ) : calls ? (
+            <Breakdown heading="Call outcomes" values={m.outcomes} />
+          ) : (
+            <Breakdown heading="Appointment statuses" values={counts} />
+          )}
+          <SectionCard title={(monthly ? "Monthly" : "Daily") + " activity"}>
+            <p className="mb-3 text-sm text-muted-foreground">
+              {calls ? "Calls / missed" : "Appointments / completed"} · Dark segment shows{" "}
+              {calls ? "missed calls" : "completed visits"}. Only periods with activity appear.
+            </p>
+            <div className="max-h-80 space-y-3 overflow-auto">
+              {!rows.length && <p>No recorded activity.</p>}
+              {rows.map((r) => {
+                const total = calls ? r.calls : r.appointments,
+                  n = calls ? r.missed : r.completed;
+                return (
+                  <div key={r.day} className="flex items-center gap-3 text-sm tabular-nums">
+                    <span className="w-24">{monthly ? r.day.slice(0, 7) : r.day}</span>
+                    <div className="flex-1">
+                      <div
+                        className="h-4 rounded bg-teal-200"
+                        style={{ width: (100 * total) / maximum + "%" }}
+                      >
+                        <div
+                          className="h-full rounded bg-teal-800"
+                          style={{ width: (100 * n) / total + "%" }}
+                        />
+                      </div>
+                    </div>
+                    <strong>
+                      {total} / {n}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          </SectionCard>
+        </>
+      )}
     </div>
   );
 }

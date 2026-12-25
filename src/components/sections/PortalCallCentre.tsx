@@ -1,3 +1,5 @@
+import { callLabel } from "@/lib/activity7";
+import { CallbackContact } from "./Continuity";
 import { useEffect, useRef, useState } from "react";
 import { PhoneCall, PhoneForwarded, Headset, Volume2, VolumeX, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -77,6 +79,7 @@ const callStatus: Record<CallStatus, string> = {
 };
 
 export function PortalCallCentre({ workspace: w, refresh }: Props) {
+  const [holdGreeting, hold] = useState(false);
   const [callbackCall, setCallbackCall] = useState<SavedCall | null>(null);
   const [booking, setBooking] = useState(false);
   const [search, setSearch] = useState("");
@@ -102,8 +105,8 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
         leaving. Audio and transcripts are not saved to the organisation's database.
       </div>
       {settings ? (
-        <ReceptionProvider sessionOnly initialSettings={settings}>
-          <PrivateSimulator workspace={w} refresh={refresh} />
+        <ReceptionProvider sessionOnly holdGreeting={holdGreeting} initialSettings={settings}>
+          <PrivateSimulator hold={hold} workspace={w} refresh={refresh} />
         </ReceptionProvider>
       ) : (
         <SectionCard title="Incoming call simulator">
@@ -158,7 +161,10 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
                       {humanize(c.category)} · {c.language}
                     </p>
                     <StatusBadge
-                      status={c.status === "callback" ? "Callback requested" : humanize(c.status)}
+                      status={
+                        callLabel(c.category, c.status, c.outcome, c.handoverNotes) ||
+                        humanize(c.status)
+                      }
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -177,7 +183,7 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
                         : c.status === "callback"
                           ? "Callback not yet arranged"
                           : c.status === "completed"
-                            ? "No resolution recorded"
+                            ? callLabel(c.category, c.status, c.outcome, c.handoverNotes)
                             : "No outcome recorded"}
                   </p>
                   {browserTest && (
@@ -244,8 +250,14 @@ export function PortalCallCentre({ workspace: w, refresh }: Props) {
   );
 }
 
-function PrivateSimulator({ workspace: w, refresh }: Props) {
+function PrivateSimulator({
+  workspace: w,
+  refresh,
+  hold,
+}: Props & { hold: (on: boolean) => void }) {
   const { active, calls, now, settings, begin, update, audio, clearHistory } = useReception();
+  const [autoVoice, setAutoVoice] = useState(true);
+  const [afterCall, setAfterCall] = useState("");
   const [scenario, setScenario] = useState<Scenario>("normal");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -428,6 +440,14 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
         setError(result.error);
         return;
       }
+      if (
+        latest.scenario === "closed" &&
+        !latest.bookingId &&
+        !resolved &&
+        w.role === "operations_staff" &&
+        latest.settings.callback
+      )
+        setAfterCall(result.callId);
       toast.success("Test call saved", {
         description:
           latest.status === "callback"
@@ -476,12 +496,36 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
             <option value="closed">Clinic closed</option>
           </select>
         </label>
+        {!latest && (
+          <label className="block text-sm">
+            <input
+              type="checkbox"
+              checked={autoVoice}
+              onChange={(e) => setAutoVoice(e.target.checked)}
+            />{" "}
+            Start AI voice automatically on AI pickup. Starting the simulation allows microphone use
+            and Sarvam processing for fictional requests. Uncheck for typing.
+          </label>
+        )}
+        {afterCall && !latest && (
+          <CallbackContact
+            key={afterCall}
+            w={w}
+            id={afterCall}
+            done={() => {
+              setAfterCall("");
+              refresh();
+            }}
+          />
+        )}
         <Button
           disabled={!!latest || busy}
           onClick={() => {
             setResolved(false);
             setError("");
             resetBooking();
+            setAfterCall("");
+            hold(autoVoice);
             begin(scenario);
           }}
         >
@@ -612,6 +656,8 @@ function PrivateSimulator({ workspace: w, refresh }: Props) {
         {active?.status === "ai" && !staffBooking && (
           <CloudReception
             privateOrg={w.organization.id}
+            autoVoice={autoVoice}
+            onReady={() => hold(false)}
             key={"cloud" + active.id}
             callId={active.id}
             language={active.language}

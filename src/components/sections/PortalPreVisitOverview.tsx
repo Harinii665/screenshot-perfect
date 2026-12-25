@@ -1,4 +1,4 @@
-import { Timeline } from "./ChartFiles";
+import { TimelineView, useChart, ReviewContext } from "./ChartFiles";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/shared/SectionCard";
@@ -100,6 +100,7 @@ function Details({
   id: string;
   service?: PreVisitHighlightsService | undefined;
 }) {
+  const records = useChart(w, id);
   const facts = preVisitFacts(w, id);
   const [selected, setSelected] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,10 +135,16 @@ function Details({
           Record {patient?.recordNumber} · Times in {w.clinic?.timezone ?? "UTC"}
         </p>
         <Facts facts={facts} />
-        <Timeline w={w} patient={id} />
+        <details className="my-3">
+          <summary className="cursor-pointer font-medium">
+            Open medical timeline and original reports
+          </summary>
+          <TimelineView key={id} w={w} records={records} />
+        </details>
         <p className="mt-4 text-xs text-muted-foreground">
-          Clinical notes, allergies, medication history and diagnostic results are not connected.
-          Missing information must not be interpreted as a normal finding.
+          Clinical notes, allergies, medication history and diagnostic results are not connected as
+          structured feeds. Review shared reports separately. Missing information must not be
+          interpreted as a normal finding.
         </p>
         {typeof w.appointmentsTotal === "number" && w.appointmentsTotal > w.appointments.length && (
           <p className="mt-2 text-xs text-muted-foreground">
@@ -162,6 +169,7 @@ function Details({
             </p>
           )}
           {highlights && <Facts facts={highlights} />}
+          <ReviewContext records={records} key={id} w={w} patient={id} />
         </SectionCard>
       )}
     </div>

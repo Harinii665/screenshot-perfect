@@ -2,20 +2,30 @@ import { useState, useEffect } from "react";
 import type { PortalWorkspace as W } from "./portal-types";
 import { care } from "./continuity";
 export const field = "rounded-lg border p-2 bg-background max-w-full";
-export function useCare<T>(w: W, op: string, patient?: string) {
+export function useCare<T>(
+  w: W,
+  op: string,
+  patient?: string,
+  from?: string,
+  to?: string,
+  skip = false,
+) {
   const org = w.organization.id;
   const [revision, reload] = useState(0);
-  const key = JSON.stringify([org, w.role, op, patient, revision]);
+  const key = JSON.stringify([org, w.role, op, patient, from, to, revision]);
   const [value, set] = useState<{ key: string; data?: T; error?: string }>();
   useEffect(() => {
+    if (skip) return;
     let live = true;
+    let serial = 0;
     async function read() {
       if (document.hidden) return;
+      const n = ++serial;
       try {
-        const data = await care<T>(org, op, { patient });
-        if (live) set({ data, key });
+        const data = await care<T>(org, op, { patient, from, to });
+        if (live && n === serial) set({ data, key });
       } catch {
-        if (live)
+        if (live && n === serial)
           set({
             key,
             error: "Could not load this section. Check the workspace update and refresh.",
@@ -30,7 +40,7 @@ export function useCare<T>(w: W, op: string, patient?: string) {
       clearInterval(id);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [org, key, op, patient]);
+  }, [org, key, op, patient, from, to, skip, w]);
   return { ...(value?.key === key ? value : {}), reload: () => reload((i) => i + 1) };
 }
 export function useAction(w: W) {

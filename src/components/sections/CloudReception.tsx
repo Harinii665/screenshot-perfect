@@ -24,6 +24,8 @@ export function CloudReception({
   languages,
   callId,
   privateOrg,
+  autoVoice = false,
+  onReady,
   bookingActive,
   onBookingTurn,
   allowAIUnderstanding = true,
@@ -34,6 +36,8 @@ export function CloudReception({
   languages: Language[];
   callId: string;
   privateOrg?: string;
+  autoVoice?: boolean;
+  onReady?: () => void;
   bookingActive?: boolean;
   onBookingTurn?: BookingTurnHandler;
   allowAIUnderstanding?: boolean;
@@ -80,7 +84,21 @@ export function CloudReception({
     audio.stopSpeech();
     return task.signal;
   }
-  async function activate() {
+  // One activation per private AI turn. Switching to browser mode remains sticky.
+  const tried = useRef(false);
+  const activateRef = useRef(activate);
+  useEffect(() => {
+    activateRef.current = activate;
+  });
+  useEffect(() => {
+    if (!privateOrg || !autoVoice || tried.current || enabled) return;
+    const timer = window.setTimeout(() => {
+      tried.current = true;
+      void activateRef.current(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [privateOrg, autoVoice, enabled]);
+  async function activate(automatic = false) {
     const signal = begin();
     try {
       const credential = privateOrg ? "org:" + privateOrg : code;
@@ -88,6 +106,7 @@ export function CloudReception({
       if (!data.ok) throw new Error();
       if (!signal.aborted) {
         audio.setCloudCode(credential);
+        if (automatic && !document.hidden) setHandsFree(true);
         setCode("");
       }
     } catch (e) {
@@ -100,7 +119,10 @@ export function CloudReception({
             : "AI mode unavailable. Check deployment settings or use the browser demo.",
         );
     } finally {
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) {
+        setBusy(false);
+        onReady?.();
+      }
     }
   }
   async function send(input: string | Blob, pauseMs?: number) {
@@ -483,8 +505,8 @@ export function CloudReception({
           </div>
           <p className="text-xs">
             Auto-detect checks each spoken turn when enabled. Pause to choose a language manually.
-            Start listening once. Pause briefly after speaking to send your request. The microphone
-            resumes after the reply. Pause microphone at any time.
+            Use Start listening if paused. Pause briefly after speaking to send your request. The
+            microphone resumes after the reply. Pause microphone at any time.
           </p>
           <form
             className="space-y-2"

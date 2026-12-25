@@ -12,7 +12,10 @@ export const careAction = createServerFn({ method: "POST" })
     const rpc = context.supabase as unknown as {
       rpc: (name: string, params: object) => Promise<{ data: unknown; error: unknown }>;
     };
-    const response = await rpc.rpc("sevanya_six", { p_org: data.org, x });
+    const response = await rpc.rpc(
+      ["analytics7", "request7"].includes(x.op) ? "sevanya_seven" : "sevanya_six",
+      { p_org: data.org, x },
+    );
     if (response.error || response.data == null) throw Error("Could not confirm workspace action.");
     return JSON.stringify(response.data);
   });
